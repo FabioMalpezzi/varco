@@ -5,11 +5,10 @@ through each. This page says what that command needs, what it does and how
 long it takes, how the two container engines differ, and how to check,
 update and remove an installation.
 
-The commands on this page were run from a fresh clone on 16 November 2026,
+The original timings on this page were taken from a fresh clone on 16 November 2026,
 on an Apple M4 Max with macOS 26.6.2: with Docker Desktop 29.2.1, and with a
 Kiri built from a fresh clone with the two patches of
-[`kiri/`](../kiri/README.md). One was left out: the `docker image rm` of
-the last section.
+[`kiri/`](../kiri/README.md). For Kiri 0.3.4 follow the updated setup below.
 
 ## What you need
 
@@ -101,24 +100,23 @@ the server on the Mac, and in which containers can.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/channels-dark.svg">
-  <img src="assets/channels-light.svg" alt="Two panels. Docker Desktop: a container reaches the server on a TCP port of the Mac, and so can every other container. Kiri with the patches: only a container started with --gpus has a listener at 127.0.0.1:47700, relayed to a Unix socket on the Mac where the server listens." width="100%">
+  <img src="assets/channels-light.svg" alt="Two panels. Docker Desktop: a container reaches the server on a TCP port of the Mac, and so can every other container. Kiri 0.3.4 mounts /run/kiri/gpu.sock for a GPU request and relays it to the external server on the Mac." width="100%">
 </picture>
 
-| | Docker Desktop | Kiri with the patches |
+| | Docker Desktop | Kiri 0.3.4 |
 |---|---|---|
-| What you install | Docker Desktop, nothing else | A Kiri built from source with the two patches of [`kiri/patches/`](../kiri/README.md) |
-| How a container reaches the server | A TCP port of the Mac, through `host.docker.internal` | A listener at `127.0.0.1:47700` inside the container's own network, relayed to a Unix socket on the Mac |
+| What you install | Docker Desktop, nothing else | Kiri with an [external GPU socket](../kiri/README.md) |
+| How a container reaches the server | A TCP port of the Mac, through `host.docker.internal` | A mount at `/run/kiri/gpu.sock`, relayed to a Unix socket on the Mac |
 | Which containers reach it | Every container of the engine, and every process on the Mac | Only a container started with `--gpus all` (or Compose's `capabilities: [gpu]`), as long as no bridge server listens on a TCP port |
 | Both bridges at once | Yes, on ports 47800 (MLX) and 47700 (PyTorch) | No: the channel leads to one socket, and one socket has one server |
-| Speed on short steps | BGE-M3 at 1.11 / 1.12 / 1.11 times the Mac's time for 1 / 8 / 32 sentences | 1.01 / 1.02 / 1.02, with the virtual machine at 8 CPUs and 16 GiB ([benchmarks](benchmarks.md#kiri-and-docker-desktop-compared)) |
 
 Docker Desktop works as soon as `scripts/setup-mac.sh` has finished. With
 it, anything on the Mac that can open a local port can talk to a bridge
 server while one is running ([security](security.md#who-can-connect)).
 
-For Kiri, build it with the patches and start its daemon as
-[`kiri/README.md`](../kiri/README.md) describes. The four build steps took
-211 seconds on the machine above. Then use the engine in one of two ways:
+Start [Kiri 0.3.4 with an external GPU socket](../kiri/README.md).
+The daemon normally starts its own HTTP server on the same socket.
+Leave GPU support enabled. Choose one of these ways to build the images.
 
 ```sh
 # Build and test in Kiri itself
@@ -129,7 +127,7 @@ scripts/setup-mac.sh
 docker save varco-mlx-lm:latest varco-torch:2.15.0 | DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock docker load
 ```
 
-Both ways were run. The build in Kiri took 207 seconds with `--rebuild`,
+With the November patches the build in Kiri took 207 seconds with `--rebuild`,
 the Mac ends already built and Kiri's virtual machine at 8 CPUs and 16 GiB
 (138 for the three MLX images, 61 for the PyTorch image). Repeated the same
 day after the last changes to the code, it took 237 seconds (158 and 72).
@@ -153,8 +151,8 @@ socket (`~/.kiri/run/docker.sock`), start the servers on
 a GPU request (`--gpus all`, or the same in Compose). Kiri forwards `host.docker.internal:PORT` of every container
 to the Mac's loopback, so a bridge server on a port would be reached by
 containers started without `--gpus` as well. With the server on the socket
-alone, a container started without `--gpus` has no listener at
-`127.0.0.1:47700` and no `KIRI_GPU_BRIDGE`. Kiri still accepts its
+alone, a container started without `--gpus` has no mount at
+`/run/kiri/gpu.sock` and no `KIRI_GPU_BRIDGE`. Kiri still accepts its
 connection to any port of `host.docker.internal`, and closes it at once
 when nothing listens on that port of the Mac.
 
@@ -212,7 +210,7 @@ socket, and a section `Kiri's channel` comes first:
 | A bridge server listens on a TCP port. With Kiri this is a fault: every container reaches it, started with `--gpus` or not. | Stop it, and start it on the socket: `mlx/server/ctl.sh start --unix ~/.kiri/run/gpu.sock --map "/models=$MODELS"`, or `ENGINE=kiri pytorch/server.sh start` |
 | Two servers are bound to the socket | Stop them all, then start the one bridge to use with Kiri |
 | A server is bound to the socket and the socket's file is gone | Stop that server and start it again |
-| The socket is taken by a process that is not a bridge server | Stop that process, then start a server |
+| The socket is taken by a process that is not a bridge server | If Kiri owns it, select an [external socket](../kiri/README.md) when starting the daemon |
 | No server listens on the socket, or the other bridge's server has it. Reported as `off`, not as a fault. | The command that starts the bridge asked about |
 | An autostart agent starts its server on a TCP port | `ENGINE=kiri scripts/autostart.sh install mlx` (or `pytorch`), which puts it on the socket and on no port |
 

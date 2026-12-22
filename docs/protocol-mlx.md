@@ -14,8 +14,8 @@ end is [`mlx/server/mlx_remote_server.cpp`](../mlx/server/mlx_remote_server.cpp)
 
 A byte stream: TCP to `host:port`, or a Unix socket. The container takes the
 address from the environment variable `MLX_REMOTE` (`host:port`, or
-`unix:PATH`) when it is set and not empty, else from `KIRI_GPU_BRIDGE`
-(which Kiri sets to `127.0.0.1:47700` in a `--gpus` container), and uses
+`unix:PATH` or an absolute path) when it is set and not empty, else from `KIRI_GPU_BRIDGE`
+(which Kiri sets to `/run/kiri/gpu.sock` in a `--gpus` container), and uses
 `host.docker.internal:47800` when neither is set. The server listens on
 `127.0.0.1` (default port 47800) or on a Unix socket (`--unix PATH`).
 
@@ -288,7 +288,7 @@ two.
 | Variable | Effect |
 |---|---|
 | `MLX_REMOTE` | Address of the server: `host:port` or `unix:PATH`. |
-| `KIRI_GPU_BRIDGE` | Set by Kiri in a `--gpus` container: `127.0.0.1:47700`. The address used when `MLX_REMOTE` is not set. |
+| `KIRI_GPU_BRIDGE` | Set by Kiri in a `--gpus` container: `/run/kiri/gpu.sock`. The address used when `MLX_REMOTE` is not set. |
 | `MLX_REMOTE_SPIN_US` | Keeps the waiting thread awake for that many microseconds while the Mac works. |
 | `MLX_REMOTE_NO_LOAD` | The container reads weight files itself and uploads them. |
 | `MLX_REMOTE_NO_URGENT` | No graph is marked urgent. |

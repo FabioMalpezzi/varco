@@ -9,14 +9,14 @@ gave the Mac's result. Nothing was run anywhere else.
 | Component | Version | Notes |
 |---|---|---|
 | Hardware | Apple M4 Max, 128 GB | The only machine. Other Apple-silicon chips are untested. Intel Macs have no bridge. |
-| macOS | 26.6.2 | The only version. |
+| macOS | 26.6.2 and 27.2.1 | The November benchmarks used 26.6.2. Kiri 0.3.4 was tested on 27.2.1. |
 | MLX | 0.32.4, exactly, on both ends | The container's is upstream `v0.32.4` (commit `36969c0`) with [the patch](../mlx/patches/); the Mac's is the stock wheel. Another version on either end is untested and likely to fail: nodes travel in MLX's own export format. |
 | mlx-lm | 0.32.2 | The version measured. |
 | mlx-embeddings | 0.1.0 | The version measured. |
 | PyTorch | 2.15.0 (Python 3.13 in the container) | The same version on both ends, or the server refuses the connection. |
 | Bridge protocols | MLX: 11. PyTorch: 3 | Each end refuses another version. See [protocol-mlx.md](protocol-mlx.md), [protocol-pytorch.md](protocol-pytorch.md). |
-| Docker Desktop | engine 29.2.1 | Every collection of the released code was run on it. |
-| Kiri | upstream `baa2d41` with [the patches](../kiri/README.md), which are now against `69dc0b7` | The collections that need one server were run through it on the released code, with its virtual machine at 8 CPUs and 16 GiB. Most of the earlier measurements were taken on it. |
+| Docker Desktop | engine 29.2.1 | Every collection of the November release was run on it. |
+| Kiri | 0.3.4 on Apple silicon | Use the [external socket](../kiri/README.md). The November measurements used an earlier patched daemon. |
 
 The bridge is for PyTorch 2.15.0, the one version it was built for and
 tested with. Another version needs its own operator lists, made on a Mac
@@ -195,7 +195,7 @@ The bridge reproduces the Mac's GPU, including what it lacks:
 - **MLX**: `/v1/models` of mlx-lm's server fails in the container because of
   mlx-lm itself, which scans a Hugging Face cache directory that is not
   there.
-- **Kiri's channel**: builds for Linux, Intel and Windows not checked; one
+- **The earlier Kiri patch**: builds for Linux, Intel and Windows not checked; one
   connection left open in an edge case, not reproduced.
 - **Other frameworks.** TensorFlow, JAX and anything that drives Metal
   itself have no bridge. Keras 3 on its PyTorch backend and `jax-mps` are

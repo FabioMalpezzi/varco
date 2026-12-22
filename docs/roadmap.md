@@ -251,7 +251,7 @@ What the first release leaves open:
   installing is a `docker pull` and a tag says which state of the
   repository an image belongs to. The Mac ends would still be built on the
   Mac, against its own MLX and PyTorch.
-- **Kiri's channel**: builds for Linux, Intel and Windows are not checked;
+- **The earlier Kiri patches**: builds for Linux, Intel and Windows are not checked;
   the step down of the memory headroom after ten calm minutes was not
   observed; Kiri's other tests were not run with the patches.
 - **Other machines**: every figure is from one M4 Max.
@@ -286,13 +286,11 @@ November 2026:
 2. a proposal to MLX for the remote backend, which is a build option and one
    directory next to the existing backends: asked in MLX's
    [discussion 4900](https://github.com/ml-explore/mlx/discussions/4900);
-3. Kiri's channel, proposed in Kiri's
-   [issue 356](https://github.com/libracoder/kiri/issues/356) and closed
-   by its maintainer as not planned, because it is outside the container
-   engine: it stays a patch in this repository. The memory change,
-   reported in Kiri's
-   [issue 210](https://github.com/libracoder/kiri/issues/210), where a
-   fix is announced for Kiri 0.2.2;
+3. Kiri shipped a GPU channel in 0.3.4 after
+   [issue 356](https://github.com/libracoder/kiri/issues/356). Varco 2.0
+   connects through that channel. Kiri addressed the memory pressure
+   reported in [issue 210](https://github.com/libracoder/kiri/issues/210)
+   separately in [PR 608](https://github.com/libracoder/kiri/pull/608).
 4. a discussion, not a pull request, with vllm-metal on splitting what its
    operations are from how Metal runs them: not started.
 

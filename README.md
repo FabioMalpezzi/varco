@@ -58,10 +58,13 @@ their file itself. [docs/architecture.md](docs/architecture.md) follows one
 operation from the program to the GPU and back.
 
 With Docker Desktop the container reaches the server on a TCP port of the
-Mac. With [Kiri](https://github.com/libracoder/kiri), a container engine for
-which this repository carries two patches, a container started with
-`--gpus all` finds its bridge at `127.0.0.1:47700` inside its own network,
-and a container started without it finds none.
+Mac. On Apple silicon, [Kiri 0.3.4](https://github.com/libracoder/kiri/releases/tag/v0.3.4)
+mounts a Unix socket at `/run/kiri/gpu.sock` for containers started with
+`--gpus all`. Varco 2.0 uses this channel directly. Follow the
+[Kiri quick start](docs/quickstart.md#kiri) to select Varco as the external
+server before building the images. No Kiri patches are needed.
+[Release checks on Kiri 0.3.4](kiri/README.md#release-checks) cover both
+bridges and all seven examples.
 
 For MLX programs served directly on the Mac, varco also has an experimental
 [short-prompt priority server](docs/native-priority.md). Interactive requests
@@ -115,9 +118,9 @@ container through the bridge. A result counts as identical when the SHA-256
 of its bytes is the same on both sides. The full tables, the method and the
 limits of each figure are in [docs/benchmarks.md](docs/benchmarks.md).
 
-The released code (MLX protocol 11, PyTorch protocol 3) was run from a fresh
+The November release (MLX protocol 11, PyTorch protocol 3) was run from a fresh
 clone on 16 November 2026. A row that names no engine gave the same outcome
-with Docker Desktop and through Kiri, whose virtual machine had 8 CPUs and
+with Docker Desktop and through the earlier patched Kiri, whose virtual machine had 8 CPUs and
 16 GiB:
 
 | What was run | Outcome |
@@ -181,8 +184,8 @@ measured figures and the limits, and a runnable example.
 - Containers that share one MLX server are not separated from each other,
   and custom Metal kernels are off unless you turn them on
   ([docs/security.md](docs/security.md)).
-- Kiri's channel is a patch against one commit of Kiri. Kiri does not plan
-  to include it ([kiri/README.md](kiri/README.md)).
+- Kiri has one host socket. Choose one server at a time, MLX or PyTorch.
+  Kiri's built-in Metal HTTP service speaks a different protocol.
 
 [docs/compatibility.md](docs/compatibility.md) has the full list, and
 [docs/roadmap.md](docs/roadmap.md) says what could be done about each item
@@ -194,7 +197,7 @@ and what was decided against.
 |---|---|
 | [`mlx/`](mlx/) | The MLX bridge: the patch against MLX v0.32.4, the Mac server, the images, the tests, reference results |
 | [`pytorch/`](pytorch/) | The PyTorch bridge: the container's backend, the Mac end, the image, the compatibility batteries |
-| [`kiri/`](kiri/) | Two patches against Kiri: the GPU channel for `--gpus` containers, and a memory-balloon fix found while measuring |
+| [`kiri/`](kiri/) | External server setup and historical patches for the GPU channel for `--gpus` containers, and a memory-balloon fix found while measuring |
 | [`examples/`](examples/) | One runnable example per use case |
 | [`docs/`](docs/) | Architecture, protocols, measurements, limits, security, roadmap |
 | [`scripts/`](scripts/) | Install, diagnose, keep the servers running from login, run the tests, the checks the CI runs |

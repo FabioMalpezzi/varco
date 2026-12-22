@@ -35,7 +35,8 @@ pytorch/
   tests/                  compat.py, compat_train.py, their comparator and inventories (expected/),
                           and the other test programs
 kiri/
-  patches/                two patches against Kiri 69dc0b7
+  daemon.sh               starts Kiri 0.3.4 with the external GPU socket
+  patches/                two historical patches against Kiri 69dc0b7
   apply.sh                clones Kiri at that commit and applies them
 examples/                 one directory per use case, each with a run.sh
 scripts/
@@ -129,7 +130,9 @@ with their reasons. `run-all.sh` goes on after a stage that fails, lists
 what failed at the end, and exits with a status that is 0 only when every
 stage passed.
 
-With `ENGINE=kiri` in front, the server listens on Kiri's socket and the
+With `ENGINE=kiri`, `scripts/test-all.sh` first checks that a container
+started without a GPU request has neither the socket mount nor the bridge
+variable. With `ENGINE=kiri` in front, the server listens on Kiri's socket and the
 containers are started with `--gpus all`. The default stages are then
 `smoke`, `coverage`, `edge`, `bge` and `gen`, which took 22 s on the machine
 above, and `bge-cpu` and `upstream` can be named after the script. The

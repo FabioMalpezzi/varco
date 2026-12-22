@@ -188,13 +188,18 @@ class Bridge:
     # --- the connection -----------------------------------------------------
 
     def where(self):
-        # Kiri sets KIRI_GPU_BRIDGE in a container started with --gpus, to an address that exists
-        # only in that container. Without it, the Mac's loopback through the engine.
+        """Return a Unix path or a TCP pair. Explicit TCP settings take precedence."""
         given = os.environ.get("KIRI_GPU_BRIDGE", "")
+        if given == "1":  # Kiri's DRA manifest
+            given = os.environ.get("KIRI_GPU_SOCK") or "/run/kiri/gpu.sock"
+        if given.startswith(("/", "unix:/")):
+            if not (os.environ.get("BRIDGE_HOST") or os.environ.get("BRIDGE_PORT")):
+                return given.removeprefix("unix:")
+            given = ""
         host = os.environ.get("BRIDGE_HOST") or given.rpartition(":")[0] or "host.docker.internal"
         return host, int(os.environ.get("BRIDGE_PORT") or given.rpartition(":")[2] or "47700")
 
-    def nobody(self, host, port):
+    def nobody(self, address):
         """What a program is told when the connection opened and was closed before the server's greeting.
 
         That is what Kiri does for a container it gave no bridge: it accepts a connection to any port of
@@ -202,7 +207,7 @@ class Bridge:
         started with --gpus has KIRI_GPU_BRIDGE, and the same happens to it when no server listens on
         the socket Kiri's channel leads to.
         """
-        said = f"no bridge server answered at {host}:{port}: the connection was closed before the server's greeting arrived. "
+        said = f"no bridge server answered at {address}: the connection was closed before the server's greeting arrived. "
         if os.environ.get("KIRI_GPU_BRIDGE"):
             return said + ("This container was started with --gpus in Kiri (KIRI_GPU_BRIDGE is set), and Kiri's channel leads to a "
                            "socket on the Mac: is the bridge's server listening there (ENGINE=kiri pytorch/server.sh start)?")
@@ -215,14 +220,28 @@ class Bridge:
         with self.lock:
             if self.sock is not None:
                 return
-            host, port = self.where()
+            endpoint = self.where()
+            unix = isinstance(endpoint, str)
+            address = endpoint if unix else f"{endpoint[0]}:{endpoint[1]}"
+            timeout = float(os.environ.get("BRIDGE_TIMEOUT", "10"))
+            sock = None
             try:
-                sock = socket.create_connection((host, port), timeout=float(os.environ.get("BRIDGE_TIMEOUT", "10")))
+                if unix:
+                    sock = socket.socket(socket.AF_UNIX)
+                    sock.settimeout(timeout)
+                    sock.connect(endpoint)
+                else:
+                    sock = socket.create_connection(endpoint, timeout=timeout)
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                sock.settimeout(None)
             except OSError as e:
-                raise RuntimeError(f"the bridge cannot reach the Mac's GPU at {host}:{port} ({e}): "
+                if sock is not None:
+                    sock.close()
+                if isinstance(e, ConnectionResetError):
+                    # A peer can reset during connect, before we send the greeting.
+                    raise RuntimeError(self.nobody(address)) from None
+                raise RuntimeError(f"the bridge cannot reach the Mac's GPU at {address} ({e}): "
                                    "is `python -m bridge.server` running on the Mac?") from None
-            sock.settimeout(None)
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             self.sock, self.r = sock, sock.makefile("rb", buffering=1 << 20)
             # Operations are sent a few at a time (this many bytes), so that the Mac starts on them
             # while the program is still issuing the next ones. Measured: larger and the Mac starts
@@ -239,7 +258,7 @@ class Bridge:
                 except (OSError, RuntimeError) as e:
                     # Closed before the server's greeting arrived: nothing there was a bridge server to lose.
                     if isinstance(e, OSError) or str(e).startswith("the bridge lost the Mac"):
-                        raise RuntimeError(self.nobody(host, port)) from None
+                        raise RuntimeError(self.nobody(address)) from None
                     raise
                 if answer.get("protocol") != PROTOCOL:  # a server from before the protocol had versions says none
                     raise RuntimeError(f"the Mac's bridge server speaks version {answer.get('protocol') or 1} of the bridge's "

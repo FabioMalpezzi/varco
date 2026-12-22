@@ -22,7 +22,7 @@ A byte stream: TCP, or a Unix socket on the Mac's side.
 - The container connects when something first needs the GPU, not before: a
   process that imports PyTorch and never touches `"mps"` costs the Mac
   nothing. The address is `BRIDGE_HOST` and `BRIDGE_PORT` if set, else the
-  value of `KIRI_GPU_BRIDGE` (which Kiri sets to `127.0.0.1:47700` in a
+  value of `KIRI_GPU_BRIDGE` (which Kiri sets to `/run/kiri/gpu.sock` in a
   `--gpus` container), else `host.docker.internal:47700`.
 - A process made by `fork()` opens its own connection when it first needs
   one.
@@ -170,7 +170,7 @@ operators that do not give the same bits twice.
 |---|---|---|
 | `BRIDGE` | container | `0` turns the bridge off: PyTorch is the plain CPU build of the image. |
 | `BRIDGE_HOST`, `BRIDGE_PORT` | container | Where the server is, overriding `KIRI_GPU_BRIDGE` and the default. |
-| `KIRI_GPU_BRIDGE` | container | Set by Kiri in a `--gpus` container: `127.0.0.1:47700`. |
+| `KIRI_GPU_BRIDGE` | container | Set by Kiri in a `--gpus` container: `/run/kiri/gpu.sock`. A path selects a Unix socket. Older daemons supply `host:port`. |
 | `BRIDGE_TIMEOUT` | container | Seconds to wait for the connection (10). |
 | `BRIDGE_BUFFER` | container | Bytes of operations gathered before they are written (1024). |
 | `BRIDGE_AHEAD` | container | How many operations the program may send before it waits for the Mac to have taken them (4096; 0 for no limit). |

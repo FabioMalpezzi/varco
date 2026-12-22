@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.0 (22 December 2026)
+
+- Use [Kiri 0.3.4](kiri/README.md) on Apple silicon without rebuilding
+  the engine. Start the daemon with `kiri/daemon.sh`. Both Linux clients connect to the Unix socket mounted by
+  `--gpus all`. The external Varco server runs on the Mac.
+- Leave the GPU driver unspecified in the Compose examples. Kiri rejects
+  an explicit NVIDIA driver on Apple silicon.
+- Keep Docker Desktop and the earlier patched Kiri TCP addresses. The
+  wire protocols stay at MLX 11 and PyTorch 3. Report a connection reset
+  during connect in the same way as a reset before the greeting.
+- Upgrade pip in the embeddings image to parse the mlx-audio metadata.
+  Rebuild images from this checkout when upgrading. If setup reports a
+  stale `mlx/upstream`, save local changes and move that directory aside
+  before rerunning setup.
+
 ## 0.2.0 (20 November 2026)
 
 - Added an opt-in native Mac HTTP server for MLX-LM. Two queues share one

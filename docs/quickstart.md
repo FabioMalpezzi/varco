@@ -3,12 +3,9 @@
 From nothing to an MLX program and a PyTorch program running in a
 container on the Mac's GPU. There are two paths:
 [Docker Desktop](#docker-desktop), which is what most Macs have, and
-[Kiri](#kiri), a container engine for which this repository carries two
-patches that give `--gpus all` a meaning on a Mac.
-
-Every command on this page was run from a fresh clone of this repository
-on 16 November 2026, on an Apple M4 Max with Docker Desktop 29.2.1 and with
-a Kiri built from a fresh clone with the patches.
+[Kiri](#kiri), which has a native GPU channel on Apple silicon since 0.3.4.
+The November timings below refer to Docker Desktop 29.2.1 and the earlier
+patched Kiri on an Apple M4 Max.
 
 ## Docker Desktop
 
@@ -120,32 +117,17 @@ Nothing is passed to the container: the bridge in the image connects to
 
 ## Kiri
 
-[Kiri](https://github.com/libracoder/kiri) is a container engine for macOS
-that speaks the Docker API. Upstream Kiri refuses `--gpus`. With the
-patches in [`kiri/`](../kiri/README.md), on an Apple-silicon Mac a container
-started with `--gpus all` gets its end of the bridge at `127.0.0.1:47700` in
-its own network, and nothing has to be configured in the container.
+Clone the repository and prepare the [model directory](#2-get-the-models)
+for the examples. Use the Docker CLI and Compose with Kiri.
 
-1. Build Kiri with the patches and start its daemon:
-   [`kiri/README.md`](../kiri/README.md). The build took 211 seconds on the
-   machine above, and 107 seconds a second time, with the kernel's build in
-   Docker's cache.
+1. Run `kiri/daemon.sh` in one terminal for [Kiri 0.3.4](../kiri/README.md).
+   Leave GPU support enabled and the socket free. The server must be
+   listening before Kiri starts a GPU container.
 
-2. Put the images into Kiri, which has its own image store. Build them
-   there, which took 207 and 237 seconds in two runs on the machine above,
-   with the Mac ends already built and Kiri's virtual machine at 8 CPUs and
-   16 GiB, and 331 seconds from a fresh clone with Kiri's default virtual
-   machine of 2 CPUs and 8 GiB:
+2. In another terminal, build both bridges from the root of the checkout.
 
    ```sh
    ENGINE=kiri scripts/setup-mac.sh
-   ```
-
-   Or copy the ones Docker Desktop built, which took 3 seconds for these
-   two:
-
-   ```sh
-   docker save varco-mlx-lm:latest varco-torch:2.15.0 | DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock docker load
    ```
 
 3. Start one bridge's server on the socket Kiri's channel leads to. There is
@@ -170,23 +152,13 @@ its own network, and nothing has to be configured in the container.
    docker run --rm --gpus all -v "$PWD/examples/05-same-compose-nvidia:/app:ro" varco-torch:2.15.0 python /app/job.py
    ```
 
-   A container started with `--gpus all` has
-   `KIRI_GPU_BRIDGE=127.0.0.1:47700` in its environment and a listener at
-   that address. Both bridges read the variable, so the container is given
-   no address. A container started without `--gpus` has neither: its
-   connection to `127.0.0.1:47700` is refused, and Kiri closes at once a
-   connection to a port of `host.docker.internal` on which nothing listens
-   on the Mac. A program in it that asks for the GPU is told that no server
-   answered and that the container must be started with `--gpus all`
-   ([troubleshooting](troubleshooting.md#in-the-container)), and in the
-   PyTorch image `torch.backends.mps.is_available()` is `False`.
+   Kiri sets `KIRI_GPU_BRIDGE=/run/kiri/gpu.sock` in the container.
+   Both clients use the mounted socket automatically. Without the GPU
+   request the mount and variable are absent.
 
-With `ENGINE=kiri` in front, the scripts do steps 3 and 4 themselves: they
-start the server on the socket and their containers with `--gpus all`. The
-seven examples were run that way (`ENGINE=kiri examples/01-embeddings/run.sh`),
-as were `scripts/doctor.sh`, `scripts/autostart.sh`, `pytorch/compat.sh`,
-`mlx/tests/lm.sh` and, for the stages that need one server,
-`mlx/tests/run-all.sh` ([development](development.md#testing)).
+The example scripts handle steps 3 and 4 when run with `ENGINE=kiri`.
+Stop any manual server before switching bridges with `mlx/server/ctl.sh stop`
+or `pytorch/server.sh stop`, as appropriate.
 
 ## Check the whole installation (optional)
 

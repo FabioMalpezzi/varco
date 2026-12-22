@@ -2,17 +2,14 @@
 
 **What you get**
 
-- One Compose file and one program for both machines. With the patches for
-  Kiri, the GPU request an NVIDIA server understands (`--gpus all`, or
+- One Compose file and one program for both machines. With Kiri 0.3.4, the GPU request an NVIDIA server understands (`--gpus all`, or
   Compose's `capabilities: [gpu]`) gives a container its bridge on a Mac.
-  On the released code the PyTorch batteries were run in Kiri in
-  containers started that way: 47 of 47 inference programs were identical
+  In the November tests with the earlier patch, 47 of 47 inference programs were identical
   to the Mac by the SHA-256 of every tensor, and of 68 training programs 63
   were identical, 3 were within the declared tolerance and 2 fail on both
   sides alike (PyTorch 2.15.0, protocol 3).
 - The request is also the permission. A container started with `--gpus all`
-  in Kiri has `KIRI_GPU_BRIDGE=127.0.0.1:47700` and a listener at that
-  address. One started without it has neither:
+  in Kiri has `KIRI_GPU_BRIDGE=/run/kiri/gpu.sock` and a mounted socket. One started without it has neither:
   `torch.backends.mps.is_available()` is `False` in it, and a program that
   asks for `"mps"` regardless is told to start the container with
   `--gpus all`.
@@ -39,9 +36,9 @@ On a Linux server, `docker run --gpus all` (or Compose's
 container the GPU through the NVIDIA container toolkit. On a Mac the same
 request has no meaning to Docker Desktop, which refuses it.
 
-With [the patches for Kiri](../../kiri/README.md), the same request on an
+With [Kiri 0.3.4](../../kiri/README.md), the same request on an
 Apple-silicon Mac gives the container its end of the bridge at
-`127.0.0.1:47700`, and only that container. A program that asks PyTorch
+`/run/kiri/gpu.sock`, and only that container. A program that asks PyTorch
 which GPU it has then runs on both, unchanged.
 
 ## What runs
@@ -65,12 +62,12 @@ is reached on a TCP port.
 examples/05-same-compose-nvidia/run.sh
 ```
 
-On a Mac with Kiri and the patches (run for this page): the GPU request,
+On a Mac with Kiri 0.3.4: the GPU request,
 and the bridge's server on Kiri's socket.
 
 ```sh
 ENGINE=kiri scripts/setup-mac.sh                          # once: builds the images in Kiri
-ENGINE=kiri examples/05-same-compose-nvidia/run.sh gpu
+ENGINE=kiri examples/05-same-compose-nvidia/run.sh
 ```
 
 On an NVIDIA server (**not run for this page**: there was none), with any
@@ -93,22 +90,16 @@ step 300: loss 0.0033
 300 steps in 0.26 s on mps; accuracy 1.000
 ```
 
-In Kiri, with the GPU request, the last line was `300 steps in 0.23 s on
+In the November prototype, with the GPU request, the last line was `300 steps in 0.23 s on
 mps; accuracy 1.000`.
 
-With the GPU request, Docker Desktop on a Mac answers (run for this page):
-
-```
-Error response from daemon: could not select device driver "nvidia" with capabilities: [[gpu]]
-```
-
-Upstream Kiri refuses it too, with its own message. With the patches, on an
-Apple-silicon Mac, the request is accepted (`--gpus all`, and Compose's
-reservation with `driver: nvidia`).
+Kiri 0.3.4 rejects `driver: nvidia` on Apple silicon. The Compose
+overlay leaves the driver unspecified so that the engine selects it.
+The NVIDIA path has not been tested.
 
 ## What stays the same, and what does not
 
-| | Mac (Kiri with the patches) | NVIDIA server |
+| | Mac (Kiri 0.3.4) | NVIDIA server |
 |---|---|---|
 | The Compose files | the same | the same |
 | The GPU request | `--gpus all` / `capabilities: [gpu]` | the same |
@@ -133,7 +124,7 @@ tried here.)
 
 ## Measured
 
-On the released code the PyTorch batteries were run in Kiri in containers
+In November the PyTorch batteries ran in containers
 started with `--gpus`, on a daemon built from a fresh clone with the
 patches: 47 of 47 inference programs and 63 of 68 training programs were
 identical to the Mac, 3 were within the declared tolerance and 2 fail on
@@ -147,12 +138,8 @@ and the bridge's error said that the container must be started with
 
 ## Limits
 
-- Kiri's channel is a patch against one commit of Kiri, not part of Kiri
-  ([`kiri/README.md`](../../kiri/README.md)).
 - Only one bridge can be up at a time in Kiri, because the channel leads to
   one socket.
-- `--network host` cannot be combined with `--gpus` in Kiri, and no
-  container can join the network of a container that has `--gpus`.
 - Docker Desktop has no equivalent. There the GPU request must be left out
   and the bridge is reachable by every container.
 - Images are per architecture and per PyTorch version. The Mac's image is

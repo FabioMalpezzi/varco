@@ -19,8 +19,8 @@ the answers. The value in brackets is what to use when the person says
 
 1. **The container engine** [Docker Desktop]. With Docker Desktop both
    bridges work at once, and every container and local process can reach a
-   bridge server while one runs. Kiri has to be built from source with this
-   repository's patches (step 2); with it only a container started with
+   bridge server while one runs. Kiri 0.3.4 needs an external socket (step 2).
+   With it only a container started with
    `--gpus all` reaches a bridge, and one bridge is reachable at a time.
 2. **The directory of models** [`$HOME/models`]. The MLX server reads weight
    files under this directory and nowhere else.
@@ -53,49 +53,15 @@ Mac's tools first, and when one is missing it builds nothing: it prints a
 line `MISSING` with the command that provides the tool, and stops. Ask
 before you run such a command.
 
-## 2. Kiri only: build Kiri with the patches
+## 2. Kiri only
 
-Skip this step for Docker Desktop. It needs Rust (`cargo`) and, for
-`cargo xtask kernel` and `cargo xtask disk`, a Docker engine that is
-running. What each command builds is in
-[`kiri/README.md`](../kiri/README.md#applying-and-building).
-
-The patched daemon uses the same sockets under `~/.kiri/run` as any other
-Kiri, so look first for one that is running. The `grep` itself is one of
-the lines printed:
+Use [Kiri 0.3.4 with an external GPU socket](../kiri/README.md).
+Check with the person before quitting a running daemon. Leave the GPU
+feature enabled and keep the daemon running in a separate terminal.
+Check that the server reports Kiri 0.3.4, then select Kiri in this shell.
 
 ```sh
-ps -axo pid,command | grep "kiri daemon"
-```
-
-If there is one, ask the person whether you may stop it, and build while it
-runs:
-
-```sh
-kiri/apply.sh
-cd kiri/kiri-src
-cargo xtask kernel && cargo xtask disk && cargo xtask guest && cargo xtask host
-```
-
-The four build commands took 211 seconds on an Apple M4 Max. A second build
-on the same machine took 107 seconds, because Docker had the kernel's build
-in its cache: the kernel took 28 seconds where the first build took 123.
-
-When the build is done and the person has agreed, stop the daemon that was
-running by its pid (`kill PID`). Then start the new one:
-
-```sh
-KIRI_DATA_DIR=$PWD/target/gpu-data target/release/kiri daemon    # stays in the foreground: run it in a terminal of its own
-```
-
-Done when, from another terminal,
-`DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock docker version` prints a
-`Server` section that reads `Server: Kiri`. The build commands were run in `kiri/kiri-src`: go back to
-the root of the clone, where every step below runs, and tell the scripts of
-this repository to use Kiri:
-
-```sh
-cd ../..
+DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock docker version
 export ENGINE=kiri
 ```
 
@@ -108,8 +74,8 @@ What the script needs, and what it does when something is missing, is in
 scripts/setup-mac.sh
 ```
 
-The images are built on this Mac. With none there yet, on an Apple M4 Max,
-that took 244 seconds with Docker Desktop. In Kiri it took 331 seconds with
+The images are built on this Mac. In November with empty stores on an Apple M4 Max,
+that took 244 seconds with Docker Desktop. In the patched Kiri it took 331 seconds with
 Kiri's default virtual machine of 2 CPUs and 8 GiB, 237 of them for the
 three MLX images, and 207 seconds with the virtual machine at 8 CPUs and 16
 GiB. With the images already built from the same files it takes seconds.
@@ -206,11 +172,8 @@ Tell the person, in this order:
 5. whether a server is running now and how to stop it
    (`mlx/server/ctl.sh stop`, `pytorch/server.sh stop`,
    `scripts/autostart.sh uninstall`);
-6. with Kiri, what is left on the Mac: the daemon, which is still running
-   and is stopped by its pid, and buildx's builder container
-   `buildx_buildkit_default`, which stays in Kiri after the build. If you
-   replaced a Kiri that was running, say that its images do not appear in
-   the new daemon and are still in the earlier one's data directory;
+6. with Kiri, which daemon and data directory are in use, and whether a
+   builder container was left running after the build.
 7. anything that did not print what this file says, with its output.
 
 ## What stays as it is unless the person asks

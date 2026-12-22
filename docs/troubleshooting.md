@@ -122,8 +122,13 @@ nothing listens on that port of the Mac. Start the container with
 engine, the server's log on the Mac says why it closed the connection
 (`mlx/logs/server.log`, `pytorch/runs/server.log`).
 
-**`no MLX server answered at 127.0.0.1:47700: ... This container was started with --gpus in Kiri (KIRI_GPU_BRIDGE is set), and Kiri's channel leads to a socket on the Mac: is the MLX server listening there (mlx/server/ctl.sh start --unix ~/.kiri/run/gpu.sock)?`**,
-or **`no bridge server answered at 127.0.0.1:47700: ... is the bridge's server listening there (ENGINE=kiri pytorch/server.sh start)?`**
+**Kiri reports that the host GPU bridge is missing, or setup says another
+process owns the socket.** Keep GPU support enabled. Start Kiri with
+[the external socket selected](../kiri/README.md) and start the Varco
+server before launching a GPU container. Kiri's built-in HTTP server
+cannot speak the Varco protocols. Leave any unrelated process alone.
+
+**No server answers at `/run/kiri/gpu.sock`.**
 The container has Kiri's channel, and the server of its bridge is not on
 the socket. Start it with the command in the message. The socket has one
 server, and `ENGINE=kiri scripts/doctor.sh` names the bridge whose server
@@ -212,7 +217,7 @@ using the GPU: a second program on the same GPU slows a small request 5 to
 differences worth measuring. Compare in alternated runs
 ([benchmarks](benchmarks.md#method)).
 
-**One generation in six is slow, in Kiri.** The memory balloon stall that
+**One generation in six is slow on the earlier patched Kiri.** The memory balloon stall that
 [`0002-memory-headroom-after-shortage.patch`](../kiri/patches/0002-memory-headroom-after-shortage.patch)
 is for ([benchmarks](benchmarks.md#a-stall-in-kiri-and-its-fix)).
 

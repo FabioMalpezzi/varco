@@ -8,9 +8,9 @@ die() { echo "$*" >&2; exit 1; }
 # The engine: the one the docker command reaches by itself (Docker Desktop
 # on a Mac; DOCKER_HOST or the current docker context names another, and is
 # left as it is: on an NVIDIA server it is that machine's own engine), or
-# with ENGINE=kiri a Kiri built with the patches of kiri/. In Kiri a
+# with ENGINE=kiri Kiri 0.3.4. In Kiri a
 # container is started with a GPU request and finds its bridge at
-# 127.0.0.1:47700 in its own network, and the bridge's server listens on the
+# /run/kiri/gpu.sock, and the bridge's server listens on the
 # Unix socket Kiri's channel leads to (WHERE, default ~/.kiri/run/gpu.sock)
 # and on no TCP port: one socket, so one bridge's server at a time.
 export ENGINE="${ENGINE:-docker}"

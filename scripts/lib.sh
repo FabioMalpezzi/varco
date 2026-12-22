@@ -231,7 +231,7 @@ engine_up() {
 # Run the small computation in a container of image $1, through the bridge.
 # Docker Desktop: the container reaches the server's TCP port. Kiri: the
 # container is started with a GPU request and finds its bridge by itself, at
-# the address Kiri gives it (KIRI_GPU_BRIDGE, 127.0.0.1:47700).
+# the address Kiri gives it (KIRI_GPU_BRIDGE, /run/kiri/gpu.sock).
 mlx_in_container() {
   if [ "$ENGINE" = kiri ]; then
     docker run --rm --gpus all "$1" python -c "$MLX_SMOKE" 2>&1

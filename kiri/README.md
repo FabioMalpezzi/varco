@@ -1,21 +1,73 @@
-# Kiri patches
+# Varco on Kiri 0.3.4
 
-[Kiri](https://github.com/libracoder/kiri) is a container engine for macOS,
-Windows and Linux that speaks the Docker API. These are two patches against
-its commit `69dc0b7`, licensed under Apache-2.0 as Kiri is
-([LICENSE-APACHE-2.0](LICENSE-APACHE-2.0)). They are not part of Kiri.
+Use the [Apple silicon release](https://github.com/libracoder/kiri/releases/tag/v0.3.4).
+Kiri provides the channel. Varco provides the MLX or PyTorch server.
+The GPU feature must remain enabled. Kiri normally starts its own Metal
+HTTP service, which cannot answer Varco's binary requests.
 
-The channel was proposed to Kiri on 16 November 2026 in its
-[issue 356](https://github.com/libracoder/kiri/issues/356). Kiri's
-maintainer closed it the next day as not planned: Kiri works on the
-container engine itself, and the channel is outside that. The patch stays
-here for those who build Kiri themselves, and is moved to a newer commit of
-Kiri when someone needs it: on 18 November 2026 it was moved to `69dc0b7`,
-Kiri's `main` of that day. With Docker Desktop the bridges need no patch.
+## Start the daemon
+
+Save work in running containers and quit any existing Kiri instance normally.
+From the Varco checkout, run the launcher in its own terminal.
+
+```sh
+kiri/daemon.sh
+```
+
+The launcher runs the executable inside `/Applications/Kiri.app` in the
+foreground and sets `KIRI_GPU_SOCK=$HOME/.kiri/run/gpu.sock` **for the
+daemon**. If the app is elsewhere, set `KIRI_BIN` to the full path of
+its `Contents/MacOS/kiri` executable. The launcher leaves Kiri's image
+store unchanged. The release tests used a separate `KIRI_DATA_DIR`.
+
+Keep the daemon running. Setting the variable in a container or in the
+shell that runs setup cannot change a running daemon. Leave the host
+socket free for setup, which tries each server in turn. Use the
+[quick start](../docs/quickstart.md#kiri) in a second terminal. Kiri's
+HTTP self-test expects a different server. Check Varco with
+`ENGINE=kiri scripts/doctor.sh` instead.
+
+## Container interface
+
+Kiri mounts `/run/kiri/gpu.sock` and sets `KIRI_GPU_BRIDGE` to its path
+for Docker GPU requests. The clients also accept the earlier TCP address.
+A Compose reservation should use `count: all` and `capabilities: [gpu]`.
+Omit the driver because Kiri rejects the NVIDIA driver on Apple silicon.
+
+## Release checks
+
+On 22 December 2026 on an Apple M4 Max running macOS 27.2.1, the
+official arm64 build of Kiri 0.3.4 ran with its default VM and an external
+GPU socket. Both servers used the same host path, one at a time.
+The tests checked correctness. The [November benchmarks](../docs/benchmarks.md)
+used the earlier patches.
+
+| Run with `ENGINE=kiri` | Result |
+|---|---|
+| `scripts/setup-mac.sh` | Both images returned 87.0 on the GPU, as on the Mac. |
+| `scripts/test-all.sh mlx` | All five Kiri stages passed. Of 58 coverage cases, 57 matched byte for byte and one had the declared CPU difference. Both BGE-M3 outputs matched byte for byte. All eight generation results matched. |
+| `scripts/test-all.sh pytorch` | All 47 inference cases matched exactly. Of 68 training cases, 62 matched exactly, four met their existing tolerances and two raised the expected errors on both sides. |
+| Each example's `run.sh` | All seven completed, including the Compose GPU requests, two concurrent containers and the opt-in Metal kernel. |
+
+Without a GPU request, a container received neither the mount nor
+`KIRI_GPU_BRIDGE`. PyTorch reported MPS unavailable. The Docker and
+Compose tests used the external server. They do not cover Kubernetes,
+the built-in HTTP service, Windows or Linux hosts.
+
+## Historical patches
+
+The rest of this page describes the November prototype against Kiri
+`69dc0b7`. Both patches are Apache-2.0 ([license](LICENSE-APACHE-2.0)).
+Keep them for reproducing the earlier measurements only. The channel was
+proposed on 16 November in [issue 356](https://github.com/libracoder/kiri/issues/356).
+Kiri reopened it on 21 December and shipped its own implementation on
+22 December. The maintainer [credited the prototype and measurements](https://github.com/libracoder/kiri/issues/356#issuecomment-7959658996).
+The release isolates access through a mount instead of a
+TCP listener in the container's network namespace.
 
 The memory change was reported in Kiri's
 [issue 210](https://github.com/libracoder/kiri/issues/210), which tracks the
-same cause and for which Kiri's maintainer announced a fix in Kiri 0.2.2.
+same cause and was fixed separately in [PR 608](https://github.com/libracoder/kiri/pull/608).
 
 | Patch | What it does |
 |---|---|
@@ -26,7 +78,7 @@ Each applies alone to `69dc0b7`, and both apply together.
 
 ## The channel
 
-Upstream Kiri refuses `--gpus`: it has no GPU to give. With the patch, on an
+Kiri at that commit refuses `--gpus`: it has no GPU to give. With the patch, on an
 Apple-silicon Mac:
 
 - A container created with a device request whose capabilities name `gpu`

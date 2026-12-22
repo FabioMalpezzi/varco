@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg viewBox="0 0 880 604" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="channels-title channels-desc" id="channels-root">
         <title id="channels-title">The channel: Docker Desktop and Kiri side by side</title>
-        <desc id="channels-desc">Two installations. With Docker Desktop the container end connects over TCP to host.docker.internal:PORT and reaches the server, which listens on 127.0.0.1:PORT on the Mac, 47800 for MLX and 47700 for PyTorch; any other container of the engine reaches the same port. With Kiri and the patches, a container started with --gpus all has a listener at 127.0.0.1:47700 in its own network namespace; Kiri's guest agent relays each connection over vsock, port 1041, framed, to the Kiri daemon on the Mac, which connects it to the Unix socket ~/.kiri/run/gpu.sock where the server listens. A container started without --gpus has no listener and no bridge. There is one socket, so one bridge's server at a time.</desc>
+        <desc id="channels-desc">Two installations. With Docker Desktop the container end connects over TCP to host.docker.internal:PORT and reaches the server, which listens on 127.0.0.1:PORT on the Mac, 47800 for MLX and 47700 for PyTorch; any other container of the engine reaches the same port. With Kiri 0.3.4, a container started with --gpus all has a socket mounted at /run/kiri/gpu.sock; Kiri's guest agent relays each connection over vsock, port 1043, to the Kiri daemon on the Mac, which connects it to the Unix socket ~/.kiri/run/gpu.sock where the server listens. A container started without --gpus has no mount and no bridge. There is one socket, so one bridge's server at a time.</desc>
         <defs>
       <style>#channels-root { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }
       #channels-root .t-name { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 600; }
@@ -119,8 +119,8 @@
         <g class="l-labels">
           <text x="574" y="182" class="t-sub c-ink mid">one TCP port</text>
           <text x="574" y="198" class="t-sub c-ink mid">of the Mac</text>
-          <text x="574" y="417" class="t-sub c-ink mid">vsock, port 1041</text>
-          <text x="574" y="447" class="t-sub c-muted mid">framed</text>
+          <text x="574" y="417" class="t-sub c-ink mid">vsock, port 1043</text>
+          <text x="574" y="447" class="t-sub c-muted mid">byte stream</text>
           <text x="698" y="479" class="t-sub c-muted">Unix socket</text>
           <text x="698" y="495" class="t-mono c-muted">~/.kiri/run/gpu.sock</text>
         </g>
@@ -140,11 +140,11 @@
           <text x="750" y="223.8" class="t-sub c-muted mid">47700 for PyTorch</text>
           <rect class="n-end" x="48" y="392" width="240" height="72" rx="6"/>
           <text x="168" y="407.8" class="t-sub c-muted mid">the container end connects to</text>
-          <text x="168" y="423.8" class="t-msg c-ink mid">127.0.0.1:47700</text>
-          <text x="168" y="439.8" class="t-sub c-muted mid">a listener in the container's</text>
-          <text x="168" y="455.8" class="t-sub c-muted mid">own network namespace</text>
+          <text x="168" y="423.8" class="t-msg c-ink mid">/run/kiri/gpu.sock</text>
+          <text x="168" y="439.8" class="t-sub c-muted mid">a Unix socket mounted</text>
+          <text x="168" y="455.8" class="t-sub c-muted mid">inside the container</text>
           <rect class="n-none" x="48" y="516" width="240" height="48" rx="6"/>
-          <text x="168" y="543.8" class="t-sub c-muted mid">no listener, no bridge</text>
+          <text x="168" y="543.8" class="t-sub c-muted mid">no mount, no bridge</text>
           <rect class="n-part" x="320" y="396" width="176" height="64" rx="6"/>
           <text x="408" y="424.6" class="t-part c-ink mid">Kiri's guest agent</text>
           <text x="408" y="441.3" class="t-sub c-muted mid">relays each connection</text>
@@ -159,7 +159,7 @@
         <g class="l-text">
           <text x="20" y="36" class="t-name c-ink">Docker Desktop</text>
           <text x="212" y="36" class="t-sub c-muted">nothing else is needed; every container of the engine can reach the port</text>
-          <text x="20" y="316" class="t-name c-ink">Kiri with the patches</text>
+          <text x="20" y="316" class="t-name c-ink">Kiri 0.3.4</text>
           <text x="212" y="316" class="t-sub c-muted">only a container started with <tspan class="t-mono">--gpus all</tspan> gets a bridge</text>
         </g>
       </svg>

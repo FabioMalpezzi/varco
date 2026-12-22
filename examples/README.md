@@ -31,13 +31,12 @@ All optional, read by [`common.sh`](common.sh):
 | `DOCKER_HOST` | not set | Left as the example finds it, so the `docker` command reaches the engine it reaches by itself. `ENGINE=kiri` sets it to Kiri's socket. Example 6 starts its containers with `mlx/tests/multi.sh`, which uses Docker Desktop's socket when the variable is not set |
 
 With Docker Desktop the examples start their servers on TCP ports of the
-Mac. With `ENGINE=kiri` they talk to a Kiri built with the patches of
-[`kiri/`](../kiri/README.md), start the server on `~/.kiri/run/gpu.sock`
+Mac. With `ENGINE=kiri` they talk to [Kiri 0.3.4 with an external socket](../kiri/README.md), start the server on `~/.kiri/run/gpu.sock`
 and on no port, and start their containers with a GPU request: the
 `compose.gpu.yaml` next to each `compose.yaml` for examples 1 to 5, and
 `--gpus all` for examples 6 and 7. The images must be in Kiri
-(`ENGINE=kiri scripts/setup-mac.sh`). All seven were run with both engines
-and gave the Mac's scores, checksums, losses and text with each.
+(`ENGINE=kiri scripts/setup-mac.sh`). All seven also completed on
+[Kiri 0.3.4](../kiri/README.md#release-checks).
 
 The examples' MLX server keeps its log in `mlx/logs/server-example.log`, and
 the PyTorch server in `pytorch/runs/server.log`. If an example is

@@ -23,6 +23,7 @@ import struct
 import subprocess
 import sys
 import threading
+from unittest.mock import patch
 
 EXPRESSION = "import mlx.core as mx; a = mx.arange(6.0).reshape(2, 3); print((a @ a.T + 1).sum().item(), mx.default_device())"
 VALUE = "87.0 Device(gpu, 0)"
@@ -79,6 +80,11 @@ def told(what, remote, kiri, *words, without=()):
 def main():
     # The server this container was given: by MLX_REMOTE, by Kiri, or where the image looks by itself.
     server = os.environ.get("MLX_REMOTE") or os.environ.get("KIRI_GPU_BRIDGE") or "host.docker.internal:47800"
+    missing = "/run/kiri/varco-test-missing.sock"
+    told("a missing Unix socket reports the path", None, missing, missing)
+    computes("an explicit address overrides a missing socket", server, missing)
+    with patch.dict(os.environ, KIRI_GPU_SOCK=missing):
+        told("Kiri's flag and separate socket path", None, "1", missing)
     nobody = closes(reset=False)
     computes("as the container was started, it computes on the Mac", os.environ.get("MLX_REMOTE"), os.environ.get("KIRI_GPU_BRIDGE"))
     computes("KIRI_GPU_BRIDGE alone is where the server is looked for", None, server)

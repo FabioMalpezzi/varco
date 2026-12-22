@@ -17,7 +17,7 @@ labels: bug
 **Setup**
 
 - Mac (chip, memory) and macOS version:
-- Engine and version (Docker Desktop, Kiri with the patches, other):
+- Engine and version (Docker Desktop, Kiri and its GPU socket setting, other):
 - Commit of this repository:
 - The output of `scripts/doctor.sh`:
 - MLX server options (`--map`, `--custom-kernels`, ...):

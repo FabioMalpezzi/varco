@@ -61,11 +61,10 @@ engines also offer, but none was tried.
 
 **What is Kiri and do I need it?**
 [Kiri](https://github.com/libracoder/kiri) is a container engine for macOS.
-You do not need it. With the patches in this repository it adds two things:
-`--gpus all` gives a container, and only that container, its end of the
-bridge; and its channel is faster than a TCP port for short steps (one
-BGE-M3 sentence took 1.01 times the Mac's time through it, and 1.11 times
-with Docker Desktop).
+It is optional. [Kiri 0.3.4](../kiri/README.md) mounts a socket in
+containers started with `--gpus all`. One Varco server can use the channel
+at a time. Docker Desktop can run both bridges at once on TCP ports,
+which every container can reach.
 
 **Why two bridges instead of one for the GPU?**
 Because the bridge is at the level of a framework's operations, not of the

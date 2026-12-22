@@ -491,10 +491,10 @@ index 0000000..2266e32
 +} // namespace mlx::core
 diff --git a/mlx/backend/remote/client.cpp b/mlx/backend/remote/client.cpp
 new file mode 100644
-index 0000000..6c41382
+index 0000000..f90e9d2
 --- /dev/null
 +++ b/mlx/backend/remote/client.cpp
-@@ -0,0 +1,1842 @@
+@@ -0,0 +1,1862 @@
 +// Remote gpu backend: the connection to the Mac and the batch of recorded
 +// nodes waiting to be sent.
 +
@@ -905,13 +905,45 @@ index 0000000..6c41382
 +  // loopback through the engine.
 +  const char* env = std::getenv("MLX_REMOTE");
 +  const char* kiri = std::getenv("KIRI_GPU_BRIDGE");
++  // Kiri Docker exposes the mounted path. Its DRA manifest uses a flag
++  // and a separate path. Older patched daemons provided host:port.
++  if (kiri && std::string(kiri) == "1") {
++    kiri = std::getenv("KIRI_GPU_SOCK");
++    if (!kiri || !*kiri) {
++      kiri = "/run/kiri/gpu.sock";
++    }
++  }
 +  bool by_kiri = !(env && *env) && kiri && *kiri;
 +  if (by_kiri) {
 +    env = kiri;
 +  }
 +  address_ = (env && *env) ? env : "host.docker.internal:47800";
 +
++  if (address_.front() == '/') {
++    address_.insert(0, "unix:");
++  }
++  auto no_server = [&]() {
++    std::string said = "no MLX server answered at " + address_ +
++        ": the connection was closed before the server's greeting arrived. ";
++    if (kiri && *kiri) {
++      return error(
++          said +
++          "This container was started with --gpus in Kiri (KIRI_GPU_BRIDGE is "
++          "set), and Kiri's channel leads to a socket on the Mac: is the MLX "
++          "server listening there (mlx/server/ctl.sh start --unix "
++          "~/.kiri/run/gpu.sock)?" +
++          (by_kiri ? "" : " MLX_REMOTE is set too, and is the address used."));
++    }
++    return error(
++        said +
++        "With Kiri, the container must be started with --gpus all (a GPU "
++        "request in Compose): without it the container has no bridge, and "
++        "Kiri accepts the connection and closes it at once. With another "
++        "engine, the server's log on the Mac says why it closed "
++        "(mlx/logs/server.log).");
++  };
 +  int fd = -1;
++  bool reset = false;
 +  std::string why;
 +  if (address_.rfind("unix:", 0) == 0) {
 +    auto path = address_.substr(5);
@@ -949,6 +981,7 @@ index 0000000..6c41382
 +        if (::connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) {
 +          break;
 +        }
++        reset = errno == ECONNRESET;
 +        why = std::strerror(errno);
 +        ::close(fd);
 +        fd = -1;
@@ -961,6 +994,10 @@ index 0000000..6c41382
 +    }
 +  }
 +  if (fd < 0) {
++    // A fast peer can reset during connect, before the first write.
++    if (reset) {
++      throw no_server();
++    }
 +    throw error(
 +        "cannot connect to the MLX server on the Mac at " + address_ + " (" +
 +        why + "). Start mlx-remote-server there, or set MLX_REMOTE=host:port.");
@@ -1001,24 +1038,7 @@ index 0000000..6c41382
 +    // a container it started without --gpus can reach.
 +    ::close(fd_);
 +    fd_ = -1;
-+    std::string said = "no MLX server answered at " + address_ +
-+        ": the connection was closed before the server's greeting arrived. ";
-+    if (kiri && *kiri) {
-+      throw error(
-+          said +
-+          "This container was started with --gpus in Kiri (KIRI_GPU_BRIDGE is "
-+          "set), and Kiri's channel leads to a socket on the Mac: is the MLX "
-+          "server listening there (mlx/server/ctl.sh start --unix "
-+          "~/.kiri/run/gpu.sock)?" +
-+          (by_kiri ? "" : " MLX_REMOTE is set too, and is the address used."));
-+    }
-+    throw error(
-+        said +
-+        "With Kiri, the container must be started with --gpus all (a GPU "
-+        "request in Compose): without it the container has no bridge, and "
-+        "Kiri accepts the connection and closes it at once. With another "
-+        "engine, the server's log on the Mac says why it closed "
-+        "(mlx/logs/server.log).");
++    throw no_server();
 +  } catch (const std::exception& e) {
 +    // Not a server to talk to (one that speaks another version, say): the
 +    // next use connects again and gets the same answer.

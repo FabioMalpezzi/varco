@@ -25,7 +25,7 @@ would a program you start on the Mac.
 | Setup | Who reaches the server |
 |---|---|
 | Docker Desktop, server on a TCP port | Every container of the engine, through `host.docker.internal`, and every process on the Mac. The servers listen on `127.0.0.1` only, so other machines on the network do not reach them. |
-| Kiri with the patches, server on `~/.kiri/run/gpu.sock` and on no TCP port | Containers created with a GPU request (`--gpus all`), each through a listener in its own network namespace. The Unix socket is created with mode `0600`, so only your user's processes can open it. |
+| Kiri 0.3.4, server on `~/.kiri/run/gpu.sock` and on no TCP port | Containers created with a GPU request (`--gpus all`), through a Unix socket mounted by Kiri. The host socket is created with mode `0600`, so only your user's processes can open it. |
 
 Neither setup authenticates a connection. Nothing identifies a container to
 the server beyond the connection itself.
@@ -38,13 +38,10 @@ With `ENGINE=kiri` the scripts of this repository start the servers on the
 socket and on no port, and `ENGINE=kiri scripts/doctor.sh` reports a bridge
 server on a TCP port as a fault.
 
-Kiri refuses the combinations that would share the listener. A container
-with `--gpus` cannot use `--network host` or `--network container:...`, and
-no container can join the network namespace of a container that has
-`--gpus`: the daemon refuses it when the container is created and when it is
-started, and the guest agent refuses to join a namespace that holds a bridge
-listener
-([`0001-gpu-bridge-channel.patch`](../kiri/patches/0001-gpu-bridge-channel.patch)).
+Kiri 0.3.4 controls access through a socket mount. The network namespace
+rules of the [November patch](../kiri/README.md) describe that prototype.
+Treat every container with access to the mounted socket as a client of
+the same server. Do not rely on network isolation to separate those clients.
 
 ## What a container can do through the MLX bridge
 

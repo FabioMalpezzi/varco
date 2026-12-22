@@ -15,7 +15,7 @@ PORT="${BRIDGE_PORT:-47700}"
 HUB="${HUB:-$HOME/.cache/huggingface/hub}"
 # Which engine runs the container: Docker Desktop (the default) or ENGINE=kiri.
 # In Kiri the container is started with --gpus and reaches the Mac through Kiri's own channel:
-# 127.0.0.1:47700 inside the container's own network, which Kiri forwards to a Unix socket on
+# /run/kiri/gpu.sock inside the container, which Kiri forwards to a Unix socket on
 # the Mac, so that is where the server listens (server.sh). Kiri sets KIRI_GPU_BRIDGE in the
 # container and the bridge reads it (client.py): nothing else is told to the program.
 # BOX names the container's side in the files the scripts write, so that a run in Kiri does not

@@ -22,6 +22,7 @@ import socket
 import struct
 import sys
 import threading
+from unittest.mock import patch
 
 import torch
 
@@ -59,6 +60,24 @@ def closes_at_once(reset):
 
 check("the bridge has not spoken to the Mac yet", bridge.sock is None)
 given = {name: os.environ.get(name) for name in ("BRIDGE_HOST", "BRIDGE_PORT", "KIRI_GPU_BRIDGE")}
+os.environ.pop("BRIDGE_HOST", None)
+os.environ.pop("BRIDGE_PORT", None)
+os.environ["KIRI_GPU_BRIDGE"] = "/run/kiri/gpu.sock"
+check("Kiri's mounted socket", bridge.where() == "/run/kiri/gpu.sock")
+with patch.dict(os.environ, KIRI_GPU_BRIDGE="1", KIRI_GPU_SOCK="/run/kiri/test.sock"):
+    check("Kiri's flag and separate socket path", bridge.where() == "/run/kiri/test.sock")
+os.environ["KIRI_GPU_BRIDGE"] = "127.0.0.1:47700"
+check("the earlier TCP channel", bridge.where() == ("127.0.0.1", 47700))
+os.environ["KIRI_GPU_BRIDGE"] = "/run/kiri/varco-test-missing.sock"
+try:
+    bridge.connect()
+except RuntimeError as e:
+    check("a missing Unix socket reports the path", os.environ["KIRI_GPU_BRIDGE"] in str(e))
+else:
+    check("no fallback to TCP for a missing Unix socket", False)
+check("a failed Unix connection is not kept", bridge.sock is None)
+os.environ.update(BRIDGE_HOST="127.0.0.1", BRIDGE_PORT="47801")
+check("explicit TCP overrides the mounted socket", bridge.where() == ("127.0.0.1", 47801))
 for how, reset in (("closed without an answer", False), ("reset at once", True)):
     port = closes_at_once(reset)
     os.environ.update(BRIDGE_HOST="127.0.0.1", BRIDGE_PORT=str(port))

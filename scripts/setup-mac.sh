@@ -11,8 +11,8 @@
 # was made from the files as they are now is skipped, so a second run only
 # checks. After "git pull", run it again: it rebuilds what the pull changed.
 # The images are built on this Mac; none is downloaded from a registry.
-# ENGINE=kiri builds and tests in Kiri instead of Docker Desktop: a Kiri
-# built with the patches of kiri/, its daemon running (docs/setup.md).
+# ENGINE=kiri builds and tests in Kiri instead of Docker Desktop: Kiri 0.3.4
+# with an external GPU socket (docs/setup.md).
 cd "$(dirname "$0")/.." || exit 1
 . scripts/lib.sh
 export ENGINE TORCH
@@ -77,7 +77,7 @@ else
     miss "macOS 14 or later: this is macOS $macos" "update macOS: the MLX $MLX_VERSION and PyTorch $TORCH packages for the Mac are built for macOS 14 and later"
   else
     ok "$(sysctl -n machdep.cpu.brand_string), macOS $macos"
-    [ "${macos%%.*}" = 26 ] || note "everything was built and measured on macOS 26.6.2 only"
+    [ "${macos%%.*}" = 26 ] || note "the original benchmarks used macOS 26.6.2"
   fi
 fi
 if xcode-select -p > /dev/null 2>&1 && command -v clang++ > /dev/null; then
@@ -105,7 +105,7 @@ elif engine_up; then
   ok "the container engine: $ENGINE_NAME, engine $ENGINE_VERSION, at $DOCKER_HOST"
   docker compose version > /dev/null 2>&1 || note "docker compose is not there: the examples need it"
 elif [ "$ENGINE" = kiri ]; then
-  miss "Kiri's daemon: nothing answers at $DOCKER_HOST" "build Kiri with the patches and start its daemon (kiri/README.md)"
+  miss "Kiri's daemon: nothing answers at $DOCKER_HOST" "start Kiri 0.3.4 with KIRI_GPU_SOCK set (kiri/README.md)"
 else
   miss "a container engine that answers at $DOCKER_HOST" "open Docker Desktop (open -a Docker) and wait until it is running; for another engine set DOCKER_HOST"
 fi
@@ -181,7 +181,7 @@ setup_mlx() {
       note "an MLX server is already listening on $GPU_SOCKET (process $holder): the test uses it"
     elif [ -n "$holder" ]; then
       echo "FAILED   $GPU_SOCKET, where Kiri's channel leads, is taken by something that is not an MLX server (process $holder: $(short_command "$holder")), and one socket has one server."
-      echo "         -> stop it (ENGINE=kiri scripts/doctor.sh says how), then run this again"
+      echo "         -> if Kiri owns the socket, start its daemon with KIRI_GPU_SOCK set (kiri/README.md). Otherwise check ENGINE=kiri scripts/doctor.sh"
       exit 1
     else
       SERVER_NAME=setup mlx/server/ctl.sh start --unix "$GPU_SOCKET" > mlx/logs/setup-test.log 2>&1 || {
@@ -260,7 +260,7 @@ setup_pytorch() {
     note "a bridge server for PyTorch $TORCH is already listening on $GPU_SOCKET (process $holder): the test uses it"
   elif [ -n "$holder" ]; then
     echo "FAILED   $GPU_SOCKET, where Kiri's channel leads, is taken by something that is not a bridge server for PyTorch $TORCH (process $holder: $(short_command "$holder")), and one socket has one server."
-    echo "         -> stop it (ENGINE=kiri scripts/doctor.sh says how), then run this again"
+    echo "         -> if Kiri owns the socket, start its daemon with KIRI_GPU_SOCK set (kiri/README.md). Otherwise check ENGINE=kiri scripts/doctor.sh"
     exit 1
   else
     if ! pytorch/server.sh start > pytorch/runs/setup-test.log 2>&1; then

@@ -305,34 +305,27 @@ Both bridges speak over a byte stream. Where it runs depends on the engine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/channels-dark.svg">
-  <img src="assets/channels-light.svg" alt="Two panels. Docker Desktop: a container reaches the server on a TCP port of the Mac through host.docker.internal, and so can every other container. Kiri with the patches: a container started with --gpus has a listener at 127.0.0.1:47700 in its own network, relayed by Kiri's guest agent over vsock to the daemon and to a Unix socket where the server listens; a container without --gpus has no bridge." width="100%">
+  <img src="assets/channels-light.svg" alt="Two panels. Docker Desktop: a container reaches the server on a TCP port of the Mac through host.docker.internal, and so can every other container. Kiri 0.3.4 mounts /run/kiri/gpu.sock for a GPU request and relays it to the external server on the Mac." width="100%">
 </picture>
 
 **Docker Desktop.** The server listens on a loopback TCP port of the Mac and
 the container connects to `host.docker.internal`. Every container of the
 engine can reach that port.
 
-**Kiri.** With [the patches](../kiri/README.md), a container created with a GPU
-request (`--gpus all`, or Compose's `capabilities: [gpu]`) on an
-Apple-silicon Mac gets a listener at `127.0.0.1:47700` inside its own
-network namespace, opened by Kiri's guest agent before the program starts.
-Each connection is relayed over vsock to the daemon on the Mac, which
-connects it to the Unix socket `run/gpu.sock` in Kiri's state directory,
-where the bridge's server listens. Kiri sets `KIRI_GPU_BRIDGE=127.0.0.1:47700`
-in the container, and both bridges connect there unless the container is
-given another address (`MLX_REMOTE`, or `BRIDGE_HOST` and `BRIDGE_PORT`). A
-container without the GPU request has no such listener. `--network host` or
-`container:` is refused together with `--gpus`, and no container may join
-the network namespace of a `--gpus` container, because the listener would
-then be shared.
+**Kiri 0.3.4.** For a Docker GPU request, Kiri mounts a guest Unix socket
+at `/run/kiri/gpu.sock` and sets `KIRI_GPU_BRIDGE` to that path.
+The guest agent relays connections over vsock port 1043 to the daemon,
+which connects to the [external server](../kiri/README.md) on the Mac.
+The clients also understand a legacy TCP address and the pair
+`KIRI_GPU_BRIDGE=1` with `KIRI_GPU_SOCK` used in Kiri's DRA manifest.
+Kubernetes workloads have not been tested.
 
 There is one socket, so with Kiri one bridge's server is up at a time, and
 it listens on the socket only: Kiri forwards `host.docker.internal:PORT` of
 every container to the Mac's loopback, so a server on a TCP port would be
 reached by containers started without `--gpus` too.
 
-Kiri's channel is the faster of the two for short steps. On the released
-code BGE-M3 took 1.01 / 1.02 / 1.02 times the Mac's time in Kiri and 1.11 /
+In the November measurements with the earlier patched Kiri, BGE-M3 took 1.01 / 1.02 / 1.02 times the Mac's time in Kiri and 1.11 /
 1.12 / 1.11 with Docker Desktop, for 1 / 8 / 32 sentences
 ([benchmarks](benchmarks.md#kiri-and-docker-desktop-compared)).
 

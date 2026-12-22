@@ -6,6 +6,8 @@
 ARG BASE=varco-mlx:latest
 FROM $BASE
 ARG MLX_EMBEDDINGS_VERSION=0.1.0
+# pip 25.0.1 parses the mlx-audio extra 'music' as a version.
+RUN python -m pip install --no-cache-dir pip==26.3.1
 RUN pip install --no-cache-dir "mlx-embeddings==$MLX_EMBEDDINGS_VERSION" \
     && pip list 2>/dev/null | grep -i "^mlx " \
     && python -c "import mlx.core as mx; assert mx.default_device() == mx.gpu"

@@ -1,13 +1,10 @@
-# The GPU request, what `docker run --gpus all` sends: for Kiri on a Mac, where
-# a container that asks for the GPU gets its end of the bridge at
-# 127.0.0.1:47700 (run.sh adds this file with ENGINE=kiri). Docker Desktop on a
-# Mac refuses the request: there compose.yaml is used alone.
+# A driver-neutral GPU request works with Kiri 0.3.4 on Apple silicon.
+# Kiri mounts /run/kiri/gpu.sock. Docker Desktop uses compose.yaml alone.
 services:
   llm:
     deploy:
       resources:
         reservations:
           devices:
-            - driver: nvidia
-              count: all
+            - count: all
               capabilities: [gpu]

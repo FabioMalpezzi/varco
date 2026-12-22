@@ -161,7 +161,7 @@ elif engine_up; then
     ok "$ENGINE_NAME, engine $ENGINE_VERSION, answers at $DOCKER_HOST: every container of this engine can reach a server's port"
   fi
 elif [ "$ENGINE" = kiri ]; then
-  fault "Kiri's daemon does not answer at $DOCKER_HOST" "start the daemon of a Kiri built with kiri/patches/ (kiri/README.md)"
+  fault "Kiri's daemon does not answer at $DOCKER_HOST" "start Kiri 0.3.4 with KIRI_GPU_SOCK set (kiri/README.md)"
 else
   fault "no container engine answers at $DOCKER_HOST" "open Docker Desktop (open -a Docker) and wait until it is running; for another engine set DOCKER_HOST"
 fi
@@ -205,7 +205,7 @@ doctor_channel() {
   elif [ $count = 1 ]; then
     ok "one server listens on $GPU_SOCKET, where the channel leads: the $channel_kind bridge's (process $channel_server)"
   elif [ -n "$holder" ]; then
-    fault "$GPU_SOCKET is taken by process $holder ($(short_command "$holder")), which is not a bridge server: the containers started with --gpus do not find the bridge" "stop that process, then start a server of the bridge to use with Kiri"
+    fault "$GPU_SOCKET is taken by process $holder ($(short_command "$holder")), which is not a bridge server: the containers started with --gpus do not find the bridge" "if Kiri owns the socket, restart its daemon with KIRI_GPU_SOCK set (kiri/README.md). Otherwise free the socket before starting Varco"
   elif [ -S "$GPU_SOCKET" ]; then
     note "$GPU_SOCKET is there and no server listens on it: a server that was killed left it, and the next one replaces it"
   else
