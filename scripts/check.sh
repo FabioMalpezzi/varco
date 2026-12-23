@@ -1,6 +1,6 @@
 #!/bin/sh
 # What can be checked without an Apple GPU, and what the CI workflow runs:
-#   1. every shell script parses (sh -n);
+#   1. every shell script parses with its declared shell;
 #   2. every Python file compiles and the token queue passes its CPU tests;
 #   3. the comparators of the tests fail on results that are wrong, missing
 #      or not in their inventory (scripts/check-comparators.py);
@@ -20,7 +20,11 @@ fail() { echo "FAILED: $*"; status=1; }
 
 echo "== shell scripts"
 for f in $(git ls-files -co --exclude-standard '*.sh'); do
-  sh -n "$f" || fail "$f"
+  # Ubuntu uses dash for sh. Sourced files without a shebang must work in sh.
+  case $(head -n 1 "$f") in
+    '#!/bin/bash'|'#!/usr/bin/env bash') bash -n "$f" || fail "$f" ;;
+    *) sh -n "$f" || fail "$f" ;;
+  esac
 done
 
 echo "== Python files"
