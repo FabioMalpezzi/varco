@@ -174,6 +174,53 @@ def main():
         status, got = c.bytes_of(out)
         check(f"works: {what}", not error and status == 0 and got == want, error or repr(got))
 
+    # Reject incomplete arrays before reserving space based on wire counts.
+    for field, counts, tail in (
+        ("inputs", (1,), 16),
+        ("outputs", (0, 1), 11),
+        ("nodes", (0, 0, 1), 7),
+    ):
+        c.send(GRAPH, struct.pack("<B" + "I" * len(counts), EVAL | TELL, *counts) + bytes(tail))
+        c.seq += 1
+        _, done, error, arrays = c.frame()
+        check(f"truncated {field}", f"truncated {field}" in error and not arrays, error)
+
+    # A complete minimum-size node cannot hold two scalar output types.
+    c.send(GRAPH, struct.pack("<BIIIIHH", EVAL | TELL, 0, 0, 1, 0, 0, 2) + spec(FLOAT32, []))
+    c.seq += 1
+    _, done, error, arrays = c.frame()
+    check("truncated node outputs", "truncated node outputs" in error and not arrays, error)
+
+    # A compiled tape with one input. The wrong declared output type
+    # must be checked on both a miss and a hit, even after eviction.
+    compiled_flag = 0x80000000
+    f4 = spec(FLOAT32, [4])
+    for op in ("Add", "Add", "Multiply", "Add"):
+        saved = primitive(op)
+        tape = (struct.pack("<I", 1) + f4 + bytes(1) +
+                struct.pack("<II", 1, len(saved)) + saved +
+                struct.pack("<HII", 2, IS_INPUT, IS_INPUT) + f4 +
+                struct.pack("<II", 1, 0))
+        c.handle += 1
+        message = (struct.pack("<BIQ", EVAL | TELL, 1, four) + f4 +
+                   struct.pack("<IIQII", 1, 0, c.handle, 1, compiled_flag | len(tape)) +
+                   tape + struct.pack("<HIH", 1, IS_INPUT, 1) + spec(INT32, [4]))
+        c.send(GRAPH, message)
+        c.seq += 1
+        _, done, error, arrays = c.frame()
+        check(f"compiled {op} checks its output type", "outputs' types" in error and not arrays, error)
+
+    # The initial reservation is not a limit on the number of nodes.
+    add = (primitive("Add"), [IS_INPUT, IS_INPUT], (FLOAT32, [4]))
+    works("a graph of 4097 nodes", F4, [add] * 4097, struct.pack("<4f", 2, 4, 6, 8))
+
+    # Same scalar header, different nodes, then reuse the first program
+    # with a fresh input handle.
+    for name, value, expected in (("Add", 3, 6), ("Multiply", 3, 9), ("Add", 4, 8)):
+        scalar = c.upload(FLOAT32, [], struct.pack("<f", value))
+        works(f"scalar {name} on {value}", [(scalar, FLOAT32, [])],
+              [(primitive(name), [IS_INPUT, IS_INPUT], (FLOAT32, []))], struct.pack("<f", expected))
+
     works("a transposition", T23, [(state("Transpose", ints([1, 0])), [IS_INPUT], (FLOAT32, [3, 2]))], struct.pack("<6f", 0, 3, 1, 4, 2, 5))
     works("a sum along an axis", T23, [(state("Reduce", i32(2), ints([0])), [IS_INPUT], (FLOAT32, [1, 3]))], struct.pack("<3f", 3, 5, 7))
     works("a reshape that leaves one size to be worked out", T23, [(state("Reshape", ints([3, -1])), [IS_INPUT], (FLOAT32, [3, 2]))],

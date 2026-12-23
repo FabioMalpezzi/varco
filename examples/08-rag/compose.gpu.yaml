@@ -1,0 +1,10 @@
+services:
+  llm:
+    deploy: &gpu
+      resources:
+        reservations:
+          devices:
+            - count: all
+              capabilities: [gpu]
+  ask:
+    deploy: *gpu

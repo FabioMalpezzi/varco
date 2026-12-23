@@ -55,9 +55,8 @@ def hello(protocol=VERSION, mlx=None):
 
 
 class Server:
-    def __init__(self, port, greet=True):
-        self.sock = socket.create_connection(("127.0.0.1", port))
-        self.sock.settimeout(120)
+    def __init__(self, port, greet=True, timeout=120):
+        self.sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
         self.handle = 0
         self.file = 0
         if greet:

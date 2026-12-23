@@ -1,0 +1,16 @@
+Docker Desktop | 2026-12-23 | examples/08-rag/run.sh
+Container inspection (image and endpoint only)
+varco-mlx-lm:latest MLX_REMOTE=host.docker.internal:47838
+varco-mlx-embeddings:latest MLX_REMOTE=host.docker.internal:47838
+
+Mac bridge (selected fields in log order)
+conn 1 opened
+open /models/Qwen/Qwen3.5-0.8B-Base/model.safetensors-00001-of-00001.safetensors
+conn 2 opened
+open /models/mlx-community/bge-m3-mlx-fp16/model.safetensors
+conn 2 closed: graphs=4 (urgent 0, early 0) nodes=1651 imports=39 compiles=0 ops=0 kernels=0 uploads=12 (554 B) reads=0 (0 B) files=1 (refused 0) loads=391 (1135509504 B, 48 ms)
+conn 1 closed: graphs=63 (urgent 15, early 15) nodes=53251 imports=313 compiles=0 ops=0 kernels=0 uploads=20 (292 B) reads=1 (4 B) files=1 (refused 0) loads=320 (1504791232 B, 48 ms)
+
+Question: Where does the astronomy club meet?
+Answer: Room B-17.
+Source: meetings.txt — The astronomy club meets on Fridays in room B-17.

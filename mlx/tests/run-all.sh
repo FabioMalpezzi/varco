@@ -34,6 +34,7 @@
 # different from each other or from the stage's inventory (tests/expected/).
 cd "$(dirname "$0")/.."
 ROOT=$PWD
+server_log=logs/server${SERVER_NAME:+-$SERVER_NAME}.log
 ENGINE=${ENGINE:-docker}
 case $ENGINE in
   kiri)
@@ -182,12 +183,12 @@ for stage in $stages; do
       # Those three and no other: any more would be a file the Mac was to
       # read itself and did not.
       [ "$said" = 3 ] || failed "the container read $said kinds of file itself, not 3"
-      grep closed logs/server.log | tail -1 | grep -o "uploads=.*loads=[^)]*)"
+      grep closed "$server_log" | tail -1 | grep -o "uploads=.*loads=[^)]*)"
       echo "--- container, everything read there and uploaded (MLX_REMOTE_NO_LOAD=1)"
       (BOXENV="$BOXENV -e MLX_REMOTE_NO_LOAD=1"; box python /tests/load_files.py run /out/loadtest /out/load-container-upload.json) \
         || failed "status $? from load_files.py in the container, with MLX_REMOTE_NO_LOAD=1"
       try "$PY" tests/compare.py load results/load-native.json results/load-container-upload.json
-      grep closed logs/server.log | tail -1 | grep -o "uploads=.*loads=[^)]*)"
+      grep closed "$server_log" | tail -1 | grep -o "uploads=.*loads=[^)]*)"
       echo "--- what the server refuses to read"
       try "$PY" tests/load_refusals.py $PORT "$FILES" /out/loadtest
       ;;
@@ -223,7 +224,7 @@ for stage in $stages; do
       try "$PY" tests/urgent.py results/urgent-native.json
       try box python /tests/urgent.py /out/urgent-container.json
       try "$PY" tests/compare.py urgent results/urgent-native.json results/urgent-container.json
-      grep closed logs/server.log | tail -1 | grep -o "graphs=[^)]*)"
+      grep closed "$server_log" | tail -1 | grep -o "graphs=[^)]*)"
       echo "--- what the server answers early and what it leaves to take its turn"
       try "$PY" tests/urgent_refusals.py $PORT
       ;;
@@ -264,7 +265,7 @@ for stage in $stages; do
   esac
 done
 echo "=== server counters"
-grep closed logs/server.log | cut -c1-240
+grep closed "$server_log" | cut -c1-240
 ./server/ctl.sh stop
 if [ $status = 0 ]; then
   echo "=== passed: $stages"

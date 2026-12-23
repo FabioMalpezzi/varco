@@ -27,6 +27,15 @@ socket free for setup, which tries each server in turn. Use the
 HTTP self-test expects a different server. Check Varco with
 `ENGINE=kiri scripts/doctor.sh` instead.
 
+### If the server stops unexpectedly
+
+Use a private directory for the host socket. The servers refuse to replace
+an existing path. After a crash, even an automatic restart can fail if the
+socket remains. Stop the affected agent and check who owns the path.
+Move the socket aside only after confirming that it belonged to the
+stopped server and has no listener. Alternatively, choose an unused path
+and set the same `WHERE` for the daemon launcher and the bridge.
+
 ## Container interface
 
 Kiri mounts `/run/kiri/gpu.sock` and sets `KIRI_GPU_BRIDGE` to its path
@@ -47,7 +56,10 @@ used the earlier patches.
 | `scripts/setup-mac.sh` | Both images returned 87.0 on the GPU, as on the Mac. |
 | `scripts/test-all.sh mlx` | All five Kiri stages passed. Of 58 coverage cases, 57 matched byte for byte and one had the declared CPU difference. Both BGE-M3 outputs matched byte for byte. All eight generation results matched. |
 | `scripts/test-all.sh pytorch` | All 47 inference cases matched exactly. Of 68 training cases, 62 matched exactly, four met their existing tolerances and two raised the expected errors on both sides. |
-| Each example's `run.sh` | All seven completed, including the Compose GPU requests, two concurrent containers and the opt-in Metal kernel. |
+| Examples 1–7 | All seven completed, including the Compose GPU requests, two concurrent containers and the opt-in Metal kernel. |
+
+On 23 December, [example 8](../docs/use-cases/rag.md) also ran on Kiri 0.3.4.
+Both services requested the GPU and the answer cited the correct note.
 
 Without a GPU request, a container received neither the mount nor
 `KIRI_GPU_BRIDGE`. PyTorch reported MPS unavailable. The Docker and

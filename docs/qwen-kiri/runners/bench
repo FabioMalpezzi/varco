@@ -1,0 +1,37 @@
+set -eu
+cd "$R/mlx"
+export DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock SERVER_NAME=omlx-bench HF_HUB_OFFLINE=1
+test ! -f logs/server-$SERVER_NAME.pid
+test ! -e "$HOME/.kiri/run/gpu.sock"
+case "$1" in
+ small) model=Qwen/Qwen3.5-0.8B-Base;;
+ large) model=mlx-community/Qwen3.6-35B-A3B-4bit;;
+ *) exit 2;;
+esac
+out=$T/$1
+mkdir -p "$out"
+path="$HOME/models/$model"
+trap './server/ctl.sh stop' EXIT
+./server/ctl.sh start --unix "$HOME/.kiri/run/gpu.sock" --map "/models/$model=$path" --custom-kernels
+one(){
+ echo "$(date +%T) $1 $2 $3"
+ if [ "$1" = mac ]; then
+  .venv/bin/python "$T/test/$2.py" "$path" "$3"
+ else
+  docker run --rm --gpus all -e HF_HUB_OFFLINE=1 -v "$T/test:/tests:ro" -v "$path:/models/$model:ro" varco-mlx-lm:latest python "/tests/$2.py" "/models/$model" "$3"
+ fi
+}
+ioreg -r -c AGXAccelerator -d 1 |grep -oE '"Device Utilization %"=[0-9]+'
+i=0
+for side in mac kiri kiri mac mac kiri kiri mac;do
+ i=$((i+1))
+ echo "$model $i $side $(date +%T)"
+ one "$side" observe 120 > "$out/$i-$side" 2>&1
+ grep -E '^device|^---' "$out/$i-$side"
+ test "$(grep -c ^MEASURE "$out/$i-$side")" = 2
+done
+for side in mac kiri; do
+ one "$side" logits 60 > "$out/logits-$side" 2>&1
+ test "$(grep -c ^step "$out/logits-$side")" = 60
+done
+cp "logs/server-$SERVER_NAME.log" "$out/server"

@@ -171,9 +171,7 @@ fi
 # it through the channel, which leads to one Unix socket on the Mac. This
 # looks at the servers of both bridges, whichever was asked about, and
 # whether Kiri is running now or not.
-#   - One socket has one server. Both servers remove the socket they find
-#     and bind their own: a second one takes the channel from the first, and
-#     the first that stops removes the socket's file.
+#   - One socket has one server. Older servers could replace a live socket.
 #   - A server on a TCP port is a way around the channel: Kiri forwards
 #     host.docker.internal:PORT of every container to the Mac's loopback.
 # It sets $channel_server and $channel_kind: the server the channel leads to.
@@ -199,15 +197,15 @@ doctor_channel() {
   done
   holder=$(socket_listener "$GPU_SOCKET")
   if [ $count -gt 1 ]; then
-    fault "$count servers are bound to $GPU_SOCKET (processes$bound), and one socket has one server: the channel leads to the one that bound it last, and the first that stops removes the socket's file" "stop them all (the lines below say how), then start the one bridge to use with Kiri"
+    fault "$count servers are bound to $GPU_SOCKET (processes$bound), and one socket has one server" "stop them all (the lines below say how), then start the one bridge to use with Kiri"
   elif [ $count = 1 ] && [ ! -S "$GPU_SOCKET" ]; then
-    fault "the $channel_kind bridge's server (process $channel_server) is bound to $GPU_SOCKET and the socket's file is gone (another server on the same path removed it when it stopped): the channel finds no server" "stop that server and start it again (the lines below say how)"
+    fault "the $channel_kind bridge's server (process $channel_server) is bound to $GPU_SOCKET and the socket's file is gone: the channel finds no server" "stop that server and start it again (the lines below say how)"
   elif [ $count = 1 ]; then
     ok "one server listens on $GPU_SOCKET, where the channel leads: the $channel_kind bridge's (process $channel_server)"
   elif [ -n "$holder" ]; then
     fault "$GPU_SOCKET is taken by process $holder ($(short_command "$holder")), which is not a bridge server: the containers started with --gpus do not find the bridge" "if Kiri owns the socket, restart its daemon with KIRI_GPU_SOCK set (kiri/README.md). Otherwise free the socket before starting Varco"
-  elif [ -S "$GPU_SOCKET" ]; then
-    note "$GPU_SOCKET is there and no server listens on it: a server that was killed left it, and the next one replaces it"
+  elif [ -e "$GPU_SOCKET" ] || [ -L "$GPU_SOCKET" ]; then
+    fault "$GPU_SOCKET exists but no listener was identified" "inspect the path before restarting. Move a confirmed stale socket aside or choose a free WHERE"
   else
     note "no server listens on $GPU_SOCKET"
   fi

@@ -48,10 +48,12 @@ case "$1" in
       [ "$arg" = --unix ] && port=
       previous=$arg
     done
-    # A Unix socket that a process is listening on is that process's: the
-    # server removes the socket it finds and binds its own, which would take
-    # the place of a server that is running without a word.
+    # Report the owner when available. The server also checks at bind.
     if [ -n "$socket" ]; then
+      if [ -L "$socket" ] || { [ -e "$socket" ] && [ ! -S "$socket" ]; }; then
+        echo "refusing to replace a non-socket at $socket" >&2
+        exit 1
+      fi
       holder=$(lsof -nP -U -Fpn 2>/dev/null | awk -v s="n$socket" '/^p/ { pid = substr($0, 2) } $0 == s { print pid; exit }')
       if [ -n "$holder" ]; then
         echo "the socket $socket is held by process $holder ($(ps -o command= -p "$holder" | sed 's#^[^ ]*/##' | cut -c1-80)): stop it, or give this server another --unix" >&2

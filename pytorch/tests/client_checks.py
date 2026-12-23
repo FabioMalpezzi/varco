@@ -1,6 +1,6 @@
 """What the container end does with the Mac's answers, without a Mac:   python client_checks.py   (PyTorch on the CPU)
 
-Three things that must hold whatever the Mac answers, tried on the real client.py and session.py
+Checks on the real client.py and session.py
 with only what needs a GPU or a container stood in for (native.cpp's module, the GPU's events):
 
 - a failure on the Mac reaches the program with the next answer it reads, also when that answer
@@ -8,6 +8,7 @@ with only what needs a GPU or a container stood in for (native.cpp's module, the
   own question;
 - an answer that is not the one to the question asked ends the connection, loudly;
 - a result's shape is remembered only when it does not depend on the values.
+- single-token decoding infers the same output layout as the meta kernel.
 """
 
 import collections
@@ -254,10 +255,45 @@ def shapes_in_the_values_are_not_remembered():
     check("none of the operators remembered without a shape worked out here is one of those", not wrong, wrong)
 
 
+def decode_shapes():
+    """The shortcut must match PyTorch's meta kernel, including the layout of the new tensor."""
+    def tensor(*shape, dtype=torch.float32):
+        return torch.empty(shape, dtype=dtype, device="meta")
+
+    def verify(op, args, expected, **kwargs):
+        inferred = client._decode_shape("aten::" + op, args, kwargs)
+        if not expected:
+            check(f"{op} leaves {args[0].shape if op != 'cat' else 'other layouts'} to PyTorch", inferred is None)
+            return
+        reference = getattr(torch.ops.aten, op).default(*args, **kwargs)
+
+        def layout(x):
+            return x.shape, x.stride(), x.storage_offset(), x.dtype, x.device
+
+        check(f"{op} agrees with the meta kernel for {tuple(reference.shape)}",
+              inferred is not None and layout(inferred) == layout(reference))
+
+    attention = "scaled_dot_product_attention"
+    for batch, heads, length, width in [(1, 12, 8, 64), (2, 4, 97, 16), (1, 2, 1, 8)]:
+        q = tensor(batch, heads, 1, width)
+        k = tensor(batch, heads, length, width)
+        verify(attention, (q, k, k, None, 0.0, False), True, scale=0.125, enable_gqa=False)
+        verify("cat", ([k, q], -2), True)
+    verify(attention, (q, k, k, tensor(1, 1), 0.0, False), False)
+    verify(attention, (q, k, k, None, 0.1, False), False)
+    verify(attention, (q, k, k, None, 0.0, True), False)
+    verify(attention, (q, k, k, None, 0.0, False), False, enable_gqa=True)
+    verify(attention, (q, k, tensor(1, 2, 1, 4), None, 0.0, False), False)
+    verify(attention, (q.half(), k.half(), k.half(), None, 0.0, False), False)
+    verify("cat", ([k, q.half()], 2), False)
+    verify("cat", ([k, q], 1), False)
+    verify("cat", ([k.transpose(1, 3), q.transpose(1, 3)], 2), False)
+
+
 def main():
     print(f"PyTorch {torch.__version__}, on the CPU")
     for part in (copies_keep_their_answers, a_question_after_a_failed_copy, an_answer_to_another_question,
-                 the_mac_reports_a_failure_with_a_copy, shapes_in_the_values_are_not_remembered):
+                 the_mac_reports_a_failure_with_a_copy, shapes_in_the_values_are_not_remembered, decode_shapes):
         try:
             part()
         except Exception as e:  # noqa: BLE001 - a check that cannot run is a check that failed

@@ -81,7 +81,7 @@ cp "$repo/pytorch/versions.sh" "$repo/pytorch/server.sh" "$tree/pytorch/" || exi
 
 # The stand-in for a server: the MLX server's --port N or --unix PATH, or the
 # PyTorch server's one word after "-m bridge.server", a port or a path. Like
-# both, it removes the socket it finds, and removes its own when it is stopped.
+# both, it expects a free path and removes its socket when it is stopped.
 cat > "$work/standin.py" << 'PY'
 import os
 import signal
@@ -103,8 +103,6 @@ if where.isdigit():
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", int(where)))
 else:
-    if os.path.exists(where):
-        os.unlink(where)
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(where)
     os.chmod(where, 0o600)
@@ -200,6 +198,10 @@ if [ -n "$live" ]; then
   ln -s "$repo/pytorch/bridge" "$tree/pytorch/bridge"
   export PYTHONDONTWRITEBYTECODE=1
   echo "== the servers built on this Mac (--live), PyTorch $TORCH"
+  cp "$repo/mlx/server/ctl.sh" "$tree/mlx/server/" || exit 1
+  touch "$tree/.socket-test" || exit 1
+  unset SERVER_NAME SERVER_BIN
+  python3 "$here/check-sockets.py" "$tree" || exit 1
 else
   # Each stand-in is where the scripts look for the server's program, and
   # its command line names that place, as the server's does. The Python of
@@ -385,6 +387,14 @@ else
   failed "install of both bridges was not refused with ENGINE=kiri (status $code): the MLX server is started with: $(shown "$mlx_agent"); the PyTorch server with: $(shown "$torch_agent")"
 fi
 run kiri uninstall > /dev/null
+# A file left at the configured path must survive a failed install.
+echo fixture > "$socket"
+if run kiri install mlx >/dev/null 2>&1 || [ "$(cat "$socket")" != fixture ] || [ -f "$agents/$mlx_agent.plist" ]; then
+  failed "install should leave an existing file alone and refuse to load the agent"
+else
+  ok "install preserves an existing file at the socket path"
+fi
+rm -f "$socket"
 # A process that no agent keeps listens on the socket.
 python3 "$work/standin.py" --unix "$socket" > /dev/null 2>&1 &
 other=$!

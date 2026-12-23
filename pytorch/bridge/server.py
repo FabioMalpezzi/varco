@@ -21,6 +21,7 @@ import os
 import select
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -111,17 +112,26 @@ class Arriving:
 def main():
     where = sys.argv[1] if len(sys.argv) > 1 else "47700"
     path = None
+    def cleanup():
+        if path:
+            try:
+                current = os.lstat(path)
+                if stat.S_ISSOCK(current.st_mode) and os.path.samestat(current, bound):
+                    os.unlink(path)
+            except FileNotFoundError:
+                pass
+
     if where.isdigit():
         listener = socket.socket()
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", int(where)))
         where = f"127.0.0.1:{where}"
     else:
-        if os.path.exists(where):
-            os.unlink(where)
+        # Let bind reject an existing path, even a socket that looks stale.
         listener = socket.socket(socket.AF_UNIX)
         listener.bind(where)
         os.chmod(where, 0o600)
+        bound = os.lstat(where)
         path = where
     listener.listen(16)
     running = []  # the session processes that have a program
@@ -131,8 +141,7 @@ def main():
         for process in running + [spare[0]]:
             if process.poll() is None:
                 process.terminate()
-        if path and os.path.exists(path):
-            os.unlink(path)
+        cleanup()
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, stop)
@@ -207,8 +216,7 @@ def main():
         if spare[0].poll() is None:
             spare[0].terminate()
         listener.close()
-        if path and os.path.exists(path):
-            os.unlink(path)
+        cleanup()
 
 
 if __name__ == "__main__":

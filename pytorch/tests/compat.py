@@ -269,7 +269,14 @@ def layers_attention():
     x = rnd(2, 9, 32)
     with torch.no_grad():
         y, weights = attention(x, x, x)
-        return num(y) + num(weights) + num(encoder(x)) + num(F.scaled_dot_product_attention(x, x, x, is_causal=True))
+        total = num(y) + num(weights) + num(encoder(x)) + num(F.scaled_dot_product_attention(x, x, x, is_causal=True))
+        # One query per step. Grow the cache, then repeat a shape with different data.
+        for step, length in enumerate((7, 23, 7)):
+            q = rnd(2, 4, 1, 16, seed=length)
+            keys = torch.cat([rnd(2, 4, length, 16), q], dim=-2)
+            values = rnd(2, 4, length + 1, 16, seed=step + 1)
+            total += num(F.scaled_dot_product_attention(q, keys, values))
+        return total
 
 
 @test

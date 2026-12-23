@@ -22,6 +22,12 @@ if [ "$1" = --stop ]; then
 fi
 export MODEL=${1:-Qwen/Qwen3.5-0.8B-Base}
 export LLM_PORT=${LLM_PORT:-18080}
+case ${PREFILL_STEP_SIZE:-2048} in
+  *[!0-9]*|0*) die "PREFILL_STEP_SIZE must be a positive decimal integer" ;;
+esac
+case ${PROMPT_CACHE_SIZE:-10} in
+  *[!0-9]*) die "PROMPT_CACHE_SIZE must be a nonnegative decimal integer" ;;
+esac
 need_model "$MODEL"
 need_image varco-mlx-lm:latest "scripts/setup-mac.sh mlx"
 # KERNELS=1 and nothing else turns custom kernels on, as in scripts/autostart.sh.

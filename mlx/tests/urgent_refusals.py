@@ -43,8 +43,8 @@ def gather(axes, slice_sizes):
 
 
 class Container(Server):
-    def __init__(self, port):
-        super().__init__(port)
+    def __init__(self, port, timeout=120):
+        super().__init__(port, timeout=timeout)
         self.seq = 0
 
     def upload(self, dtype, shape, data):

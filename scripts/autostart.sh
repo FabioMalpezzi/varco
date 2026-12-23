@@ -129,8 +129,7 @@ port_free() {
 }
 # With Kiri, before anything is changed: the socket is one a server can bind,
 # and the agent of the other bridge ($1, its server $2, its name $3) is not
-# installed on it. Both servers remove the socket they find and bind their
-# own, so a second one would take the channel from the first without a word.
+# installed on it. Each server needs its own path.
 socket_usable() {
   case $GPU_SOCKET in
     /*) ;;
@@ -146,7 +145,12 @@ socket_usable() {
 # socket that something else listens on.
 socket_free() {
   holder=$(socket_listener "$GPU_SOCKET")
-  [ -n "$holder" ] || return 0
+  if [ -z "$holder" ]; then
+    if [ -e "$GPU_SOCKET" ] || [ -L "$GPU_SOCKET" ]; then
+      die "the path $GPU_SOCKET already exists. Inspect it or choose another WHERE before installing"
+    fi
+    return 0
+  fi
   if is_mlx_server "$holder"; then
     hint="mlx/server/ctl.sh stop, or scripts/autostart.sh uninstall mlx"
   elif is_torch_server "$holder"; then

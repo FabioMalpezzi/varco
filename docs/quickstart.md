@@ -177,7 +177,7 @@ the rest, the stages that run in Kiri included.
 
 ## Next
 
-- The seven [use cases](../README.md#use-cases), each with an example.
+- The eight [use cases](../README.md#use-cases), each with an example.
 - `scripts/doctor.sh` and [troubleshooting](troubleshooting.md) if something
   above did not print what this page says.
 - [Keeping the servers running from login](setup.md#keep-the-servers-running-from-login-optional),

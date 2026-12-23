@@ -58,6 +58,45 @@ mounted over the image's:
 ./in-container.sh python -m bridge program.py     # the same, with a count of what the bridge did
 ```
 
+## Automatic batching for text generation
+
+Use [TokenBatcher](bridge/batching.py) inside the process that owns a
+decoder-only Transformers model. Create one queue per model, after
+loading it in evaluation mode. The worker groups independent prompts
+with equal input length and the same generation budget. Each future
+receives only its own continuation as a tuple of token IDs.
+
+```python
+from bridge.batching import TokenBatcher
+
+with TokenBatcher.greedy(model, pad_token_id=tokenizer.eos_token_id) as queue:
+    jobs = [queue.submit(tokenizer.encode(text), tokens=60) for text in texts]
+    replies = [tokenizer.decode(job.result(), skip_special_tokens=True) for job in jobs]
+```
+
+Submit unpadded IDs. Multiple threads may submit to the same queue.
+Keep the model dedicated to its worker. Generation is greedy and runs
+for the requested number of tokens, even if a shorter answer would have
+reached the end token. For models with different stopping rules, use
+their ordinary generation path. Check output quality on your model since
+batch size can affect floating-point results.
+
+The defaults are `max_batch=4`, `wait_ms=2` and `capacity=64`. A full
+batch starts immediately. The oldest waiting request gets the next turn.
+Its collection window begins at submission, so time behind a running
+batch counts towards it. A busy model can still make the total wait
+longer. Set `wait_ms=0` to group only requests already waiting. When
+latency for one request matters most, call the model directly.
+
+A full waiting queue raises `queue.Full`. A pending future can be
+cancelled. A generation failure reaches all futures in that batch.
+Leaving the context drains accepted requests. Queues never span
+processes or containers. Existing calls to `model.generate` are unchanged.
+
+[Measured costs and throughput](../docs/benchmarks.md#automatic-batching-on-kiri)
+include the worker and queue. [gen_auto.py](tests/gen_auto.py) loads GPT-2,
+checks mixed requests and compares continuations in submission order.
+
 ## Test
 
 ```sh

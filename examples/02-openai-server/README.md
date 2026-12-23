@@ -24,3 +24,17 @@ limits: [docs/use-cases/openai-server.md](../../docs/use-cases/openai-server.md)
 | `compose.gpu.yaml` | The GPU request, which `run.sh` adds with `ENGINE=kiri` |
 | `client.py` | The client, standard library only |
 | `run.sh` | Starts the bridge's server and the service, runs the client, stops both |
+
+## Mixed prompt lengths and cache reuse
+
+`PREFILL_STEP_SIZE` controls how many input tokens MLX-LM processes per
+sequence in one step. The default is 2048. A smaller value can deliver
+the first text of a short request sooner when a long document arrives at
+the same time. It can also reduce overall throughput and change the
+generated text.
+
+`PROMPT_CACHE_SIZE` limits the number of prompt cache entries. The
+default is 10. Set it to 0 for an uncached control. When questions share
+a document, keep the document in the same system message and vary the
+user message. Check the cached token count in the example's output.
+See the [controlled measurements](../../mlx/bench/README.md#prefill-profiling-and-prefix-reuse).

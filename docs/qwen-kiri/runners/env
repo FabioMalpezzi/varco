@@ -1,0 +1,17 @@
+set -eu
+cd "$R/mlx"
+export DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock SERVER_NAME=qwen4-bench HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
+model=mlx-community/Qwen4-35B-A3B-8bit
+start(){
+ test ! -f "logs/server-$SERVER_NAME.pid"
+ test ! -e "$HOME/.kiri/run/gpu.sock"
+ trap './server/ctl.sh stop' EXIT
+ ./server/ctl.sh start --unix "$HOME/.kiri/run/gpu.sock" --map "/models/$model=$M" --custom-kernels
+}
+one(){
+ if [ "$1" = mac ]; then
+  PYTHONPATH=$T/lm /usr/bin/time -l .venv/bin/python "$T/test/$2.py" "$M" "$3"
+ else
+  docker run --rm --gpus all -e HF_HUB_OFFLINE=1 -e PYTHONPATH=/pkg -v "$T/lm/mlx_lm:/pkg/mlx_lm:ro" -v "$T/test:/tests:ro" -v "$M:/models/$model:ro" varco-mlx-lm:latest python "/tests/$2.py" "/models/$model" "$3"
+ fi
+}

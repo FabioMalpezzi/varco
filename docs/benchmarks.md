@@ -21,6 +21,135 @@ Related pages: [what the Apple GPU allows](apple-gpu-limits.md),
 [what is and is not supported](compatibility.md), [roadmap](roadmap.md),
 [glossary](glossary.md).
 
+## Experimental MLX over local Wi-Fi
+
+[Qwen4 from a 3 GiB Linux container](qwen4-mlx-lm/wifi.md) covers a
+model larger than the Linux host's physical memory. The test recorded
+round-trip times and SSH traffic during generation.
+
+The [experimental benchmark](use-cases/linux-wifi.md) pairs a GEEKOM A5
+running Docker on Omarchy with a MacBook Pro M4 Max. See the
+[hardware and Wi-Fi configuration](use-cases/linux-wifi.md#test-computers-and-wireless-links),
+[SSH throughput and latency tests](use-cases/linux-wifi.md#network-performance),
+[Apple CPU check and GPU benchmarks](use-cases/linux-wifi.md#apple-cpu-check-and-gpu-benchmarks)
+and [MLX compression results](use-cases/linux-wifi.md#experimental-compression-test).
+
+[Three proposed applications](use-cases/linux-wifi.md#when-linux-needs-to-control-the-computation)
+connect these results to scientific computing, document analysis and
+fine-tuning, with the remaining tests identified for each.
+
+## MLX workloads with different prompt lengths
+
+The [Qwen4 MLX-LM benchmark](qwen4-mlx-lm/README.md) compares native
+execution, Docker Desktop and Kiri with the same upstream benchmark.
+
+The [Docker Desktop measurements](qwen-docker.md) cover serial execution,
+batch generation and four simultaneous HTTP requests.
+
+The [MLX server comparison](qwen-kiri/server.md) measures the changes to
+program lookup and parsing on two equal and four unequal prompt lengths.
+
+The [inference benchmark protocol](../mlx/bench/README.md) defines
+the engine and HTTP workloads, cache settings, arrival patterns,
+validation rules and sample sizes for the next measurement series.
+
+## Qwen text generation on Kiri 0.3.4
+
+The [Qwen measurements](qwen-kiri/README.md) compare native MLX with
+Varco on 23 December 2026. They cover one request and four simultaneous
+prompts, with per-process timings and token checks. Qwen3.5 and Qwen3.6
+used the pinned MLX-LM version. Qwen4 required an experimental checkout.
+
+## GPT-2 with changing prompt lengths on Kiri 0.3.4
+
+On 23 December 2026, an M4 Max running macOS 27.2.1 ran PyTorch 2.15.0
+on the Mac and through Kiri's external Unix socket. The client in
+`121d438` ran PyTorch's meta kernels for each new shape. For one query
+per head and a dense float32 cache, Varco can infer the result layout
+directly. The Mac still computes attention and concatenates the tensors.
+Other layouts and masked attention use the existing path.
+
+Median milliseconds to generate 60 greedy tokens and copy the output to
+the CPU. Lower is faster. The two columns use the same prompts in order.
+
+| Client | First pass | Second pass |
+|---|---:|---:|
+| Native Mac | 128.48 | 119.21 |
+| Kiri with the client in `121d438` | 158.25 | 127.68 |
+| Kiri with direct attention shape inference alone | 146.02 | 127.59 |
+| Kiri with both changes | 144.20 | 127.12 |
+
+The [workload](../pytorch/tests/gen_lengths.py) uses two warm-ups of
+seven input tokens, then prompts of 71, 135, 199, 263, 327 and 391 tokens
+twice. Loading and tokenization are outside the timer. Each cell is the
+median of four process medians, six generations per process and pass.
+The first block ran the four rows in table order and then in reverse.
+The second ran rows 1, 4, 3, 2 and then in reverse. Only the container's
+Python client changed between the three Kiri configurations. All output
+token tensors matched the Mac for each prompt.
+
+The first pass took 8.9% less time with both changes in aggregate and
+improved in each of the four pairs. On the second pass the difference
+was below 1% and the pairs disagreed on direction. These measurements
+cover GPT-2 inference with these lengths and this hardware.
+
+### Four prompts ready together
+
+If four independent prompts of equal length are ready at once, pass them
+to the tokenizer as a list and make one call to `generate`. The
+[batch benchmark](../pytorch/tests/gen_batch.py) runs the same four
+seven-token prompts in both modes. Each continuation is 60 greedy tokens.
+
+| Where GPT-2 ran | Four sequential calls | One batch of four | Aggregate tokens/s, sequential → batch |
+|---|---:|---:|---:|
+| Native Mac | 438.13 ms | 140.03 ms | 548 → 1,714 |
+| Varco on Kiri | 474.66 ms | 150.75 ms | 506 → 1,592 |
+
+On the same M4 Max and software versions on 23 December 2026, the Mac,
+Kiri, Kiri and Mac ran in that order. Each process warmed up both modes,
+then ran sequential, batch, batch, sequential three times. The table
+uses the median of the two process medians per mode. Total time covers
+generation and copying the results to the CPU. Input preparation, model
+loading and time waiting for requests are excluded. All four sequences
+matched byte for byte across both modes and both environments.
+
+Kiri delivered 3.15 times as many tokens per second for the group. That
+measures throughput. A single user may wait longer for a batch to fill.
+This test uses the same bridge in both modes and measures no change to
+the speed of one isolated request.
+
+### Automatic batching on Kiri
+
+[TokenBatcher](../pytorch/README.md#automatic-batching-for-text-generation)
+groups requests inside one PyTorch process. On the same M4 Max and software
+versions on 23 December 2026, [gen_auto.py](../pytorch/tests/gen_auto.py)
+measured the elapsed time until all continuations were available as CPU
+token IDs. Each prompt had seven tokens and each continuation had 60.
+The queue used a two-millisecond collection window and at most four rows.
+
+| Where GPT-2 ran | Requests ready together | Direct calls | Queued calls |
+|---|---:|---:|---:|
+| Native Mac | 1 | 110.17 ms | 113.68 ms |
+| Native Mac | 4 | 441.45 ms | 139.89 ms |
+| Varco on Kiri | 1 | 119.14 ms | 122.19 ms |
+| Varco on Kiri | 4 | 479.01 ms | 151.29 ms |
+
+Four requests together on Kiri delivered 1,586 tokens/s through the
+queue and 501 tokens/s sequentially. An isolated request took 3.05 ms
+longer through the queue. The timer includes tensor construction, queueing
+where applicable, model execution and CPU readback. Loading, tokenization
+and decoding to text are excluded. The earlier manual batch test prepared
+input tensors outside its timer.
+
+Two mirrored blocks each ran Mac, Kiri, Kiri, Mac. After warm-up, each
+process ran three rounds of direct, queued, queued, direct for each size.
+Each cell is the median of four process medians, six measurements per
+process. One native process took 805 ms for four direct calls and 257 ms
+through the queue, compared with about 441 ms and 140 ms in the other
+three. All processes are included. The continuation IDs matched across
+modes and environments. Separate checks compared mixed input lengths
+and output budgets with individual calls.
+
 ## What is being measured
 
 A program in a Linux container computes on the Mac's Apple GPU: its operations

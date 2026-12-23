@@ -17,6 +17,7 @@ Install first, once: `scripts/setup-mac.sh`, and get the small models:
 | [`05-same-compose-nvidia`](05-same-compose-nvidia/) | [The same Compose file on a Mac and on an NVIDIA server](../docs/use-cases/same-compose-nvidia.md) | PyTorch | nothing |
 | [`06-several-containers`](06-several-containers/) | [Several containers at once](../docs/use-cases/several-containers.md) | MLX | `Qwen/Qwen3.5-0.8B-Base` under `MODELS` |
 | [`07-custom-kernels`](07-custom-kernels/) | [Custom Metal kernels](../docs/use-cases/custom-kernels.md) | MLX | nothing |
+| [`08-rag`](08-rag/) | [Ask a question about local notes](../docs/use-cases/rag.md) | MLX | BGE-M3 and Qwen3.5-0.8B-Base |
 
 ## Settings
 
@@ -33,9 +34,9 @@ All optional, read by [`common.sh`](common.sh):
 With Docker Desktop the examples start their servers on TCP ports of the
 Mac. With `ENGINE=kiri` they talk to [Kiri 0.3.4 with an external socket](../kiri/README.md), start the server on `~/.kiri/run/gpu.sock`
 and on no port, and start their containers with a GPU request: the
-`compose.gpu.yaml` next to each `compose.yaml` for examples 1 to 5, and
+`compose.gpu.yaml` next to each `compose.yaml` for examples 1 to 5 and 8, and
 `--gpus all` for examples 6 and 7. The images must be in Kiri
-(`ENGINE=kiri scripts/setup-mac.sh`). All seven also completed on
+(`ENGINE=kiri scripts/setup-mac.sh`). Examples 1 to 7 also completed on
 [Kiri 0.3.4](../kiri/README.md#release-checks).
 
 The examples' MLX server keeps its log in `mlx/logs/server-example.log`, and

@@ -1,0 +1,19 @@
+. "$T/env"
+mkdir -p "$T/results"
+ioreg -r -c AGXAccelerator -d 1 |grep -oE '"Device Utilization %"=[0-9]+'
+i=0
+for side in mac kiri kiri mac;do
+ i=$((i+1))
+ log=$T/results/$i-$side
+ echo "$(date +%T) $i $side"
+ if [ "$side" = kiri ];then start;fi
+ one "$side" all 120 > "$log" 2>&1
+ if [ "$side" = kiri ];then
+  "$T/usage" "$(cat logs/server-$SERVER_NAME.pid)" > "$log.mem"
+  cp "logs/server-$SERVER_NAME.log" "$log.server"
+  ./server/ctl.sh stop
+  trap - EXIT
+ fi
+ grep -E '^device|^---|^DONE|^BOXPEAK|peak memory footprint|^LENGTHS' "$log"
+ test "$(grep -c ^MEASURE "$log")" = 2
+done

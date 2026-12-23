@@ -86,9 +86,8 @@ holds_socket() {
 }
 # The process of this user that listens on the Unix socket $1: its pid, or
 # nothing. A program's process of the PyTorch bridge (bridge.session) holds a
-# connection that was accepted there, not the socket, and is passed over. A
-# socket's file that no process listens on was left by a server that was
-# killed: the next server replaces it.
+# connection that was accepted there, not the socket, and is passed over. An
+# empty result does not mean that the path is free for bind.
 socket_listener() {
   for holder in $(lsof -nP -U -Fpn 2> /dev/null | awk -v name="n$1" '/^p/ { pid = substr($0, 2) } $0 == name && pid != last { print pid; last = pid }'); do
     case "$(command_of "$holder")" in

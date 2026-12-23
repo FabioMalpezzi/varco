@@ -1,0 +1,17 @@
+block,process,mode,median_seconds
+docker,1-mac,serial,1.6819215421564877
+docker,1-mac,batch,1.080672417068854
+docker,2-docker,serial,1.574839960085228
+docker,2-docker,batch,1.1660042500589043
+docker,3-docker,serial,1.5928608761169016
+docker,3-docker,batch,1.1209805011749268
+docker,4-mac,serial,1.6993494159542024
+docker,4-mac,batch,1.1434684169944376
+kiri,1-mac,serial,1.6762176668271422
+kiri,1-mac,batch,1.0656409580260515
+kiri,2-kiri,serial,1.554348209000004
+kiri,2-kiri,batch,1.0559297499999971
+kiri,3-kiri,serial,1.5517312930000031
+kiri,3-kiri,batch,1.0806171250000034
+kiri,4-mac,serial,1.6728633751627058
+kiri,4-mac,batch,1.0831745001487434

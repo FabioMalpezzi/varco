@@ -173,9 +173,7 @@ setup_mlx() {
 
   [ -n "$run_test" ] || return 0
   if [ "$ENGINE" = kiri ]; then
-    # On the socket Kiri's channel leads to, and on no port. A server that
-    # starts there removes the socket it finds: one that is listening is
-    # used if it is an MLX server, and is in the way if it is anything else.
+    # On the socket Kiri's channel leads to, and on no port. Reuse an existing MLX listener.
     holder=$(socket_listener "$GPU_SOCKET")
     if [ -n "$holder" ] && is_mlx_server "$holder"; then
       note "an MLX server is already listening on $GPU_SOCKET (process $holder): the test uses it"
@@ -250,10 +248,7 @@ setup_pytorch() {
   fi
 
   [ -n "$run_test" ] || return 0
-  # With Kiri pytorch/server.sh starts the server on the socket Kiri's
-  # channel leads to (ENGINE is exported), and removes the socket it finds:
-  # a server that is listening there is used if it is this PyTorch's, and is
-  # in the way if it is anything else.
+  # Reuse a listener on Kiri's socket only if it serves this PyTorch version.
   holder=
   [ "$ENGINE" != kiri ] || holder=$(socket_listener "$GPU_SOCKET")
   if [ -n "$holder" ] && is_torch_server "$holder" && [ "$(torch_of_server "$holder")" = "$TORCH" ]; then

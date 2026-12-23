@@ -46,8 +46,8 @@ def main():
         one and not counted as a failure: nothing is returned then."""
         started = time.time()
         try:
-            c = Container(port)
-            c.sock.settimeout(within)
+            # Include the greeting, which can block behind a pending reply.
+            c = Container(port, timeout=within)
             four = c.upload(FLOAT32, [4], struct.pack("<4f", 1, 2, 3, 4))
             seq, (out,) = c.graph([(four, FLOAT32, [4])], [(primitive("Add"), [IS_INPUT, IS_INPUT], (FLOAT32, [4]))], [0])
             _, _, error, arrays = c.frame()

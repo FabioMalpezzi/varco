@@ -32,10 +32,13 @@ case "${1:-start}" in
         # (a program's own process, bridge.session, holds a connection accepted there and is passed
         # over); on the port, its listener. A server that this script did not start
         # (scripts/autostart.sh keeps one) is used as it is when it is for the same PyTorch, and left
-        # running by stop; anything else is in the way, and on the socket this server would remove
-        # it and bind its own, and take that process's place without a word.
+        # running by stop. Never remove an existing path on startup.
         holder=
         if [ -n "${WHERE:-}" ]; then
+            if [ -L "$WHERE" ] || { [ -e "$WHERE" ] && [ ! -S "$WHERE" ]; }; then
+                echo "refusing to replace a non-socket at $WHERE" >&2
+                exit 1
+            fi
             place="the socket $WHERE"
             for pid in $(lsof -nP -U -Fpn 2>/dev/null | awk -v s="n$WHERE" '/^p/ { pid = substr($0, 2) } $0 == s && pid != last { print pid; last = pid }'); do
                 case "$(ps -o command= -p "$pid")" in *" -m bridge.session"*) continue ;; esac
@@ -64,10 +67,15 @@ case "${1:-start}" in
                     exit 1 ;;
             esac
         fi
-        [ -S "${WHERE:-}" ] && rm -f "$WHERE"  # a socket left by a server that was killed: not a sign that this one is up
+        if [ -n "${WHERE:-}" ] && [ -e "$WHERE" ]; then
+            echo "socket path $WHERE already exists. Inspect it before restarting." >&2
+            exit 1
+        fi
+        : > "$log" || exit 1
         HF_HUB_OFFLINE=1 TRANSFORMERS_VERBOSITY=error nohup "$VENV/bin/python" -m bridge.server "${WHERE:-$PORT}" >"$log" 2>&1 &
         echo $! >"$pidfile"
-        until nc -z 127.0.0.1 "$PORT" 2>/dev/null || [ -S "${WHERE:-}" ]; do
+        # Only this child can print the banner after bind and listen.
+        until grep -q '^bridge server: torch ' "$log"; do
             kill -0 "$(cat "$pidfile")" 2>/dev/null || { cat "$log"; exit 1; }
             sleep 0.2
         done

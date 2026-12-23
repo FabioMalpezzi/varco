@@ -1,0 +1,5 @@
+362edb7c8918acfaa4ba67e43a3db540197f6ed463f1b8e12234402d47a5fbdb  mlx/server/mlx_remote_server.cpp
+936caa490d0b8dd2ea6477c4260c3f7c506dcaa84c219837fbc2a342d93bf89b  mlx/server/ctl.sh
+abab5205f4bf9af51c69ab70aeebcf5a638dba7955219785fb9ca1659f701dba  mlx/tests/qwen.py
+bb6de8d24480596a3a0d71bcca984e5e53b6bbbb0d5e3c7e84bac8d0626aed89  mlx/tests/logits.py
+89e1010b6ff4ccd103600d2ae6339b5a58fe5671795b78d74edb169cf519a490  mlx/patches/0001-remote-gpu-backend.patch

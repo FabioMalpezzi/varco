@@ -93,6 +93,27 @@ DOUBLES = (torch.float64, torch.complex128)
 FAILURES = {kind.__name__: kind for kind in (NotImplementedError, TypeError, ValueError, IndexError, OverflowError, torch.OutOfMemoryError)}
 
 
+def _decode_shape(name, args, kwargs):
+    """Infer a single decoding step on meta tensors. The Mac still runs the original operator."""
+    if name == "aten::scaled_dot_product_attention" and len(args) == 6:
+        q, k, v, mask, dropout, causal = args
+        # A single query gets one vector per head, however many keys are already in the cache.
+        if (mask is None and not dropout and not causal and not kwargs.get("enable_gqa")
+                and q.ndim == k.ndim == 4 and q.size(2) == 1 and k.shape == v.shape
+                and q.shape[:2] == k.shape[:2] and q.size(3) == k.size(3)
+                and q.dtype == k.dtype == v.dtype == torch.float32 and k.numel()
+                and q.is_contiguous() and k.is_contiguous() and v.is_contiguous()):
+            return torch.empty(q.shape, dtype=q.dtype, device=META)
+    if name == "aten::cat" and len(args) == 2 and args[1] in (2, -2) and len(args[0]) == 2:
+        a, b = args[0]
+        # Append one position to a dense cache. Exclude ambiguous channels-last layouts.
+        if (a.ndim == b.ndim == 4 and b.size(2) == 1 and a.shape[:2] == b.shape[:2]
+                and a.size(3) == b.size(3) and a.size(1) > 1 and a.size(3) > 1 and a.numel()
+                and a.dtype == b.dtype == torch.float32 and a.is_contiguous() and b.is_contiguous()):
+            return torch.empty((*a.shape[:2], a.size(2) + 1, a.size(3)), dtype=a.dtype, device=META)
+    return None
+
+
 def failure(text):
     """The error to raise for one the Mac reported as "operator: Kind: message"."""
     kind = FAILURES.get(text.split(": ")[1] if text.count(": ") >= 2 else "", RuntimeError)
@@ -616,7 +637,10 @@ class Bridge:
         if self._in_values(func):
             return self._wait_for(header, False)
         try:
-            result = func(*stand_ins, **{k: v[0] for k, v in prepared.items()})
+            options = {k: v[0] for k, v in prepared.items()}
+            result = _decode_shape(name, stand_ins, options) if routine and not overload else None
+            if result is None:
+                result = func(*stand_ins, **options)
         except NotImplementedError:
             # PyTorch cannot work this one out without data: the Mac can. What it answers is remembered
             # only for an operation known to give the same shapes for the same shapes (SHAPE_FROM_SHAPES):

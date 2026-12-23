@@ -1,7 +1,31 @@
 # Changelog
 
-## 2.0.0 (22 December 2026)
+## 2.0.0 (23 December 2026)
 
+- Document [experimental MLX over local Wi-Fi](docs/use-cases/linux-wifi.md)
+  from a separate Linux host, with an optional Zstandard benchmark relay.
+- Add a [two-container RAG example](examples/08-rag/README.md) with
+  BGE-M3 and Qwen, including a [trace of both GPU connections](docs/use-cases/rag.md).
+- Add [MLX inference benchmarks](mlx/bench/README.md) for Docker Desktop
+  and Kiri, with [Qwen4 results](docs/qwen4-mlx-lm/README.md) from
+  the upstream MLX-LM benchmark using an experimental model implementation.
+- The MLX server now looks up cached programs without copying node bytes,
+  bounds initial allocations from graph counts and applies the primitive
+  cache limit to compiled entries too. The [Qwen tests](docs/qwen-kiri/server.md)
+  found lower parsing times and little change in generation time.
+- Add [optional automatic batching](pytorch/README.md#automatic-batching-for-text-generation)
+  for independent PyTorch prompts in one process. A worker groups requests
+  with matching input and output lengths and returns a future for each.
+- Reduce the time to generate 60 tokens with GPT-2 on new prompt lengths
+  by 8.9% in [a Kiri 0.3.4 test on an M4 Max](docs/benchmarks.md#gpt-2-with-changing-prompt-lengths-on-kiri-034).
+  PyTorch can infer the layout for a single query and a dense float32
+  cache without running the full meta kernels. Repeated prompts showed
+  no consistent gain.
+- Preserve files and sockets already at the configured path. After a
+  crash, [check for a stale socket](kiri/README.md#if-the-server-stops-unexpectedly)
+  before restarting. The PyTorch launcher now waits for its own server
+  to listen even when an unrelated TCP port is open.
+- Apply the MLX disconnect test's timeout to the initial greeting too.
 - Use [Kiri 0.3.4](kiri/README.md) on Apple silicon without rebuilding
   the engine. Start the daemon with `kiri/daemon.sh`. Both Linux clients connect to the Unix socket mounted by
   `--gpus all`. The external Varco server runs on the Mac.

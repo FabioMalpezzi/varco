@@ -1,0 +1,23 @@
+services:
+  llm:
+    image: varco-mlx-lm:latest
+    environment:
+      - MLX_REMOTE
+      - HF_HUB_OFFLINE=1
+    volumes:
+      - ${MODELS:?set MODELS}/Qwen/Qwen3.5-0.8B-Base:/models/Qwen/Qwen3.5-0.8B-Base:ro
+    command: python -m mlx_lm.server --model /models/Qwen/Qwen3.5-0.8B-Base --host 0.0.0.0 --port 8080
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 2s
+      retries: 60
+  ask:
+    image: varco-mlx-embeddings:latest
+    environment:
+      - MLX_REMOTE
+      - HF_HUB_OFFLINE=1
+    volumes:
+      - ${MODELS:?set MODELS}/mlx-community/bge-m3-mlx-fp16:/models/mlx-community/bge-m3-mlx-fp16:ro
+      - ./ask.py:/app/ask.py:ro
+      - ./notes:/app/notes:ro
+    entrypoint: ["python", "/app/ask.py"]

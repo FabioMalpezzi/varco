@@ -11,11 +11,11 @@ gave the Mac's result. Nothing was run anywhere else.
 | Hardware | Apple M4 Max, 128 GB | The only machine. Other Apple-silicon chips are untested. Intel Macs have no bridge. |
 | macOS | 26.6.2 and 27.2.1 | The November benchmarks used 26.6.2. Kiri 0.3.4 was tested on 27.2.1. |
 | MLX | 0.32.4, exactly, on both ends | The container's is upstream `v0.32.4` (commit `36969c0`) with [the patch](../mlx/patches/); the Mac's is the stock wheel. Another version on either end is untested and likely to fail: nodes travel in MLX's own export format. |
-| mlx-lm | 0.32.2 | The version measured. |
+| mlx-lm | 0.32.2 | The default version. [Qwen4](qwen4-mlx-lm/README.md) required a separate experimental checkout. |
 | mlx-embeddings | 0.1.0 | The version measured. |
 | PyTorch | 2.15.0 (Python 3.13 in the container) | The same version on both ends, or the server refuses the connection. |
 | Bridge protocols | MLX: 11. PyTorch: 3 | Each end refuses another version. See [protocol-mlx.md](protocol-mlx.md), [protocol-pytorch.md](protocol-pytorch.md). |
-| Docker Desktop | engine 29.2.1 | Every collection of the November release was run on it. |
+| Docker Desktop | engines 29.2.1 and 29.10.1 | November tests used 29.2.1. The [December Docker tests](qwen-docker.md) used 29.10.1. |
 | Kiri | 0.3.4 on Apple silicon | Use the [external socket](../kiri/README.md). The November measurements used an earlier patched daemon. |
 
 The bridge is for PyTorch 2.15.0, the one version it was built for and

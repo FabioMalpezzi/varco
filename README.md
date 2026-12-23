@@ -5,16 +5,30 @@
   </picture>
 </h1>
 
-**Linux containers on a Mac that compute on the Mac's Apple GPU, with
-programs that are not changed.**
+**Run MLX and PyTorch in Linux containers on your Mac’s Apple GPU.**
 
-On a Mac, containers run inside a Linux virtual machine, and Metal, the only
-way to the Apple GPU, does not reach into it. A program that uses MLX or
-PyTorch therefore runs on the CPU as soon as it is put in a container. varco
-is a bridge across that barrier (*varco* is Italian for a gap opened in a
-barrier): the operations the program issues are intercepted inside the
-container and executed by a process on the Mac, on the real GPU, and the
-results come back.
+Varco connects a Linux container to a GPU server on macOS. Your program
+uses the usual MLX or PyTorch APIs. The container needs the matching
+Varco image, and the Mac runs supported operations on the Apple GPU.
+
+[Quick start](docs/quickstart.md) · [What's new in 2.0](docs/releases/2.0.0.md) · [Eight examples](#use-cases) · [Benchmarks](docs/benchmarks.md)
+
+**Try a local question-answering app.** One container finds a passage
+with BGE-M3. Another answers with Qwen. Both use the same Mac GPU.
+[Run the example](examples/08-rag/README.md) or
+[inspect its bridge trace](docs/use-cases/rag.md).
+
+**Experimental MLX over local Wi-Fi.** A Linux container with a 3 GiB
+memory limit ran [Qwen4 through Varco](docs/qwen4-mlx-lm/wifi.md). The
+55.77 GiB of weight files stayed on the Mac. A separate [two-container
+test](docs/use-cases/linux-wifi.md) used the same GPU for retrieval and
+generation. Both tests required a custom network setup.
+
+**When should Linux control the computation?** A model API is often the
+simplest choice for text generation or embeddings. Varco lets the Linux
+program choose which tensor operations to run on the Mac. Explore
+[three applications and the evidence so far](docs/use-cases/linux-wifi.md#when-linux-needs-to-control-the-computation),
+starting with scientific simulations, then document analysis and fine-tuning.
 
 There are two bridges, one per framework:
 
@@ -28,9 +42,9 @@ The program in the container is an ordinary one. It sees
 `mx.default_device()` as the GPU and `torch.backends.mps.is_available()` as
 `True`, and needs to be told nothing else.
 
-varco is an experimental prototype, written by one person and measured on
-one machine (Apple M4 Max, 128 GB, macOS 26.6.2). What it runs and what it
-does not is in [docs/compatibility.md](docs/compatibility.md).
+Varco is an experimental prototype tested on one Apple M4 Max with
+128 GiB. See [compatibility](docs/compatibility.md) for supported
+versions, operations and known limits.
 
 The channel to the GPU is what varco is for: a container that has it
 computes on the Mac's GPU and uses the Mac's memory, as a program you start
@@ -64,7 +78,7 @@ mounts a Unix socket at `/run/kiri/gpu.sock` for containers started with
 [Kiri quick start](docs/quickstart.md#kiri) to select Varco as the external
 server before building the images. No Kiri patches are needed.
 [Release checks on Kiri 0.3.4](kiri/README.md#release-checks) cover both
-bridges and all seven examples.
+bridges and examples 1–7. [Example 8](docs/use-cases/rag.md) was tested separately on Docker Desktop and Kiri.
 
 For MLX programs served directly on the Mac, varco also has an experimental
 [short-prompt priority server](docs/native-priority.md). Interactive requests
@@ -112,6 +126,21 @@ the result that ends each one, and the four choices the agent must ask you
 about before it builds anything.
 
 ## What was measured
+
+### Varco 2.0 on Apple silicon
+
+The [upstream MLX-LM benchmark](docs/qwen4-mlx-lm/README.md) with
+Qwen4-35B-A3B-8bit averaged **58.52 tokens/s on Docker Desktop** and
+**58.57 on Kiri**. The two native Mac series averaged 51.15 and 58.51
+tokens/s. The lower first series makes the native mean sensitive to run
+order. Qwen4 required experimental MLX-LM code.
+
+With the pinned MLX-LM version, see the [four-client HTTP test on
+Docker Desktop](docs/qwen-docker.md) and [Qwen runs on Kiri](docs/qwen-kiri/README.md).
+The [server comparison](docs/qwen-kiri/server.md) separates parsing
+costs from elapsed generation time.
+
+### November reference measurements
 
 All on one machine, the same program on the Mac directly ("native") and in a
 container through the bridge. A result counts as identical when the SHA-256
@@ -171,11 +200,12 @@ measured figures and the limits, and a runnable example.
 | 5 | [The same Compose file on a Mac and on an NVIDIA server](docs/use-cases/same-compose-nvidia.md) | [`examples/05-same-compose-nvidia`](examples/05-same-compose-nvidia/) |
 | 6 | [Several containers at once](docs/use-cases/several-containers.md) | [`examples/06-several-containers`](examples/06-several-containers/) |
 | 7 | [Custom Metal kernels](docs/use-cases/custom-kernels.md) | [`examples/07-custom-kernels`](examples/07-custom-kernels/) |
+| 8 | [Ask a question about local notes](docs/use-cases/rag.md) (BGE-M3 and Qwen) | [`examples/08-rag`](examples/08-rag/) |
 
 ## Limits to know before you start
 
-- Everything was built and measured on one machine. Nothing here was run on
-  another Mac, on another macOS, or under sustained load.
+- Measurements cover one M4 Max on macOS 26.6.2 and 27.2.1. Performance
+  on other Macs and long-running production workloads is unknown.
 - The versions are pinned: MLX 0.32.4 and PyTorch 2.15.0, the same on both
   ends. Each end refuses the other when its version differs.
 - What the Mac cannot do, the container cannot do either. PyTorch has no
@@ -219,9 +249,8 @@ and what was decided against.
 
 ## If you use it
 
-If you download varco and it is of use to you, a star on GitHub would be
-appreciated: it is how the author learns that someone uses it. Reports of
-what worked and what did not on other Macs are welcome as issues.
+If Varco helps you, please [give the project a star on GitHub](https://github.com/FabioMalpezzi/varco).
+Reports of what worked and what did not on other Macs are welcome as issues.
 
 ## Licence
 

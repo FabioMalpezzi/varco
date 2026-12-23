@@ -15,7 +15,7 @@ Kiri built from a fresh clone with the two patches of
 | | |
 |---|---|
 | A Mac with Apple silicon | The bridges compute on the Apple GPU, which an Intel Mac does not have. |
-| macOS 14 or later | The MLX 0.32.4 and PyTorch 2.15.0 packages for the Mac are built for macOS 14 and later. Everything here was built and measured on macOS 26.6.2 and on no other version. |
+| macOS 14 or later | The MLX 0.32.4 and PyTorch 2.15.0 packages for the Mac are built for macOS 14 and later. The November benchmarks used macOS 26.6.2. The Kiri 0.3.4 tests used macOS 27.2.1. |
 | The Xcode command line tools | They provide `clang++` and `git`. Install them with `xcode-select --install`. |
 | [`uv`](https://docs.astral.sh/uv/) | It makes the Python environments on the Mac and downloads Python 3.12 if the Mac has none. |
 | A container engine that the `docker` command can talk to | Docker Desktop, running. Kiri is the other choice ([below](#docker-desktop-or-kiri)). |
@@ -158,7 +158,7 @@ when nothing listens on that port of the Mac.
 
 Through Kiri's channel one bridge is reachable at a time, MLX or PyTorch:
 the one whose server listens on the socket. `mlx/server/ctl.sh start`
-refuses a socket that a process is listening on. `pytorch/server.sh start`
+requires a free socket path. `pytorch/server.sh start`
 uses a PyTorch server of the same version that it finds there, leaves it
 running when it is told to stop, and refuses anything else. To change
 bridge, stop the server that is there and start the other
@@ -211,7 +211,8 @@ socket, and a section `Kiri's channel` comes first:
 | Two servers are bound to the socket | Stop them all, then start the one bridge to use with Kiri |
 | A server is bound to the socket and the socket's file is gone | Stop that server and start it again |
 | The socket is taken by a process that is not a bridge server | If Kiri owns it, select an [external socket](../kiri/README.md) when starting the daemon |
-| No server listens on the socket, or the other bridge's server has it. Reported as `off`, not as a fault. | The command that starts the bridge asked about |
+| A path exists with no identified listener | [Check for a stale socket](../kiri/README.md#if-the-server-stops-unexpectedly) or choose a free path. |
+| The socket path is free, or the other bridge's server has it. Reported as `off`, not as a fault. | The command that starts the bridge asked about |
 | An autostart agent starts its server on a TCP port | `ENGINE=kiri scripts/autostart.sh install mlx` (or `pytorch`), which puts it on the socket and on no port |
 
 With the MLX server alone on the socket, these are the lines that differ
@@ -313,7 +314,7 @@ Four things to know before you install it:
 - The agents name this copy of the repository by its path. After moving it,
   or after rebuilding a server, run `scripts/autostart.sh install` again.
 
-On the machine above: after `install` both servers were listening and a
+In the original Docker Desktop test, after `install` both servers were listening and a
 container computed through each; after each server's process was killed,
 launchd had a new one listening within a second; after the agents were
 unloaded and loaded again, as a login does, both servers came back; after
@@ -327,6 +328,13 @@ installed first. With the MLX server installed, an MLX example used it and
 left it running. A real logout and login was not tried, nor a clone under
 `Desktop`, `Documents` or `Downloads`, folders for which macOS asks
 permission before a program may read them.
+
+On 23 December 2026 on macOS 27.2.1, two temporary launchd agents
+used the Kiri socket configuration, one at a time. After a forced stop
+of each server, launchd tried again and the server refused to replace
+the remaining socket. Unloading the agent, checking that the socket was
+unused, moving it aside and reinstalling restored service for both
+bridges. Normal stops removed the socket.
 
 ## Update
 

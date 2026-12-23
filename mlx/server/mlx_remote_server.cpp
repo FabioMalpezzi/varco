@@ -48,6 +48,8 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <optional>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -70,6 +72,13 @@ bool verbose = false;
 // With --timing: where the time of the Mac side goes, printed at each SYNC
 // and READ (microseconds since the previous line).
 bool timing = false;
+
+// Only diagnostic writers share this lock. Never hold a channel lock here.
+void timing_line(const std::ostringstream& line) {
+  static std::mutex log_mtx;
+  std::lock_guard lk(log_mtx);
+  std::cerr << line.str() << std::endl;
+}
 using Clock = std::chrono::steady_clock;
 struct Timers {
   uint64_t receive{0}, queued{0}, key{0}, inputs{0}, parse{0}, build{0},
@@ -97,6 +106,8 @@ struct Lap {
   }
 };
 std::string unix_path;
+struct stat bound_socket {};
+volatile std::sig_atomic_t bound_unix = 0;
 
 ///////////////////////////////////////////////////////////////////////////////
 // Jobs: connection threads read whole messages, the main thread runs them.
@@ -317,6 +328,7 @@ struct Channel {
           }
         }
       }
+      auto ready = timing ? ns_since(told.handed) : 0;
       ByteWriter w;
       w.put<uint8_t>(kReplyDone);
       w.put<uint64_t>(0);
@@ -336,10 +348,17 @@ struct Channel {
       }
       uint64_t len = w.str().size() - kFrameHeader;
       std::memcpy(w.str().data() + 1, &len, sizeof(len));
-      auto waited = timing ? ns_since(told.handed) : 0;
+      auto packed = timing ? ns_since(told.handed) : 0;
+      uint64_t locked = 0, writing = 0;
       {
         std::lock_guard lk(write_mtx);
+        if (timing) {
+          locked = ns_since(told.handed) - packed;
+        }
         write_all(fd, w.str().data(), w.str().size());
+        if (timing) {
+          writing = ns_since(told.handed) - packed - locked;
+        }
       }
       if (!told.later.empty()) {
         // The large ones, straight from the arrays.
@@ -367,14 +386,26 @@ struct Channel {
                 {const_cast<char*>(told.later[i].data), told.later[i].nbytes});
           }
         }
+        auto before = timing ? Clock::now() : Clock::time_point{};
         std::lock_guard lk(write_mtx);
+        if (timing) {
+          locked += ns_since(before);
+          before = Clock::now();
+        }
         write_iov(fd, iov);
+        if (timing) {
+          writing += ns_since(before);
+        }
       }
       if (timing) {
-        std::cerr << "  timing done " << told.seq << ": the GPU finished "
-                  << (waited + 500) / 1000 << " us after the main thread, "
-                  << "written after " << (ns_since(told.handed) + 500) / 1000
-                  << " us" << std::endl;
+        auto written = ns_since(told.handed);
+        auto us = [](uint64_t ns) { return (ns + 500) / 1000; };
+        std::ostringstream line;
+        line << "  timing done " << told.seq << ": ready " << us(ready)
+             << " us, packed " << us(packed) << " us, written "
+             << us(written) << " us, lock " << us(locked)
+             << " us, write " << us(writing) << " us";
+        timing_line(line);
       }
     }
   }
@@ -973,7 +1004,15 @@ mx::array input(Conn& c, const ArraySpec& spec) {
 // probe/probe_interpose.cpp.)
 ///////////////////////////////////////////////////////////////////////////////
 
-std::unordered_map<std::string, std::shared_ptr<mx::Primitive>> primitives;
+struct PrimitiveHash {
+  using is_transparent = void;
+  size_t operator()(std::string_view bytes) const {
+    return std::hash<std::string_view>{}(bytes);
+  }
+};
+std::unordered_map<
+    std::string, std::shared_ptr<mx::Primitive>, PrimitiveHash, std::equal_to<>>
+    primitives, compiled_primitives;
 // What a compiled primitive was made for (make_compiled): the types of its
 // inputs, which of them are constants, the types of its outputs.
 struct CompiledInfo {
@@ -984,6 +1023,18 @@ struct CompiledInfo {
 std::unordered_map<const mx::Primitive*, CompiledInfo> compiled_infos;
 
 constexpr size_t kMaxPrimitives = 1 << 17;
+
+void clear_primitives() {
+  primitives.clear();
+  compiled_primitives.clear();
+  compiled_infos.clear();
+}
+
+void make_primitive_room() {
+  if (primitives.size() + compiled_primitives.size() >= kMaxPrimitives) {
+    clear_primitives();
+  }
+}
 
 // The temporary file the primitives are imported from, made at the first
 // import and removed when the server ends.
@@ -1410,21 +1461,19 @@ mx::array placeholder(const mx::Shape& shape, mx::Dtype dtype) {
 
 std::shared_ptr<mx::Primitive> find_primitive(
     Conn& c,
-    std::string saved,
+    std::string_view bytes,
     const std::vector<mx::Shape>& in_shapes,
     const std::vector<mx::Dtype>& in_dtypes,
     const std::vector<mx::Shape>& out_shapes,
     const std::vector<mx::Dtype>& out_dtypes) {
-  auto it = primitives.find(saved);
+  auto it = primitives.find(bytes);
   if (it == primitives.end()) {
+    std::string saved(bytes);
     auto primitive =
         import_primitive(c, saved, in_shapes, in_dtypes, out_shapes, out_dtypes);
     // Some are new at every step of a model (those that hold a position in
     // its cache): not kept for ever. The programs keep theirs.
-    if (primitives.size() >= kMaxPrimitives) {
-      primitives.clear();
-      compiled_infos.clear();
-    }
+    make_primitive_room();
     it = primitives.emplace(std::move(saved), std::move(primitive)).first;
   }
   return it->second;
@@ -1486,7 +1535,7 @@ struct Known {
 constexpr size_t kAny = 1 << 16;
 
 // The name a primitive is saved under: after its stream (three integers).
-std::string saved_name(const std::string& saved) {
+std::string saved_name(std::string_view saved) {
   uint64_t length = 0;
   if (saved.size() < 12 + sizeof(length)) {
     throw std::runtime_error("malformed graph: a primitive too short to have a name");
@@ -1495,7 +1544,7 @@ std::string saved_name(const std::string& saved) {
   if (length > 64 || saved.size() - 12 - sizeof(length) < length) {
     throw std::runtime_error("malformed graph: a primitive without a name");
   }
-  return saved.substr(12 + sizeof(length), length);
+  return std::string(saved.substr(12 + sizeof(length), length));
 }
 
 // (Dimensions are not negative and their product can be counted: to_shape.)
@@ -2579,6 +2628,9 @@ std::shared_ptr<mx::Primitive> make_compiled(Conn& c, ByteReader r) {
       std::move(outputs),
       std::move(tape),
       std::move(constant_ids));
+  // Building the tape can fill the cache. Evict before installing the
+  // metadata that check_compiled needs for the new entry.
+  make_primitive_room();
   compiled_infos[compiled.get()] = std::move(info);
   return compiled;
 }
@@ -3112,6 +3164,13 @@ void check_for_cpu(
   }
 }
 
+// Limit speculative allocations from wire counts. Larger valid graphs
+// grow normally as their contents are decoded.
+constexpr size_t initial_capacity(size_t count) {
+  return std::min<size_t>(count, 4096);
+}
+constexpr size_t kMinTypeBytes = 2 * sizeof(uint32_t) + sizeof(uint8_t);
+
 // With cpu the program is one that answers an urgent graph, and anything
 // else is refused.
 Program parse_program(
@@ -3126,6 +3185,8 @@ Program parse_program(
   p.cpu = cpu;
   std::vector<mx::Shape> in_shapes;
   std::vector<mx::Dtype> in_dtypes;
+  in_shapes.reserve(in_specs.size());
+  in_dtypes.reserve(in_specs.size());
   for (auto& spec : in_specs) {
     in_shapes.push_back(to_shape(spec));
     in_dtypes.push_back(to_dtype(spec));
@@ -3139,7 +3200,20 @@ Program parse_program(
   if (cpu && n_nodes > kMaxEarlyNodes) {
     throw NotForCpu("too many nodes");
   }
-  p.nodes.reserve(n_nodes);
+  // Every node has two arities and at least one output type, even
+  // with no saved bytes, no inputs and a scalar output.
+  constexpr size_t min_node =
+      sizeof(uint32_t) + 2 * sizeof(uint16_t) + kMinTypeBytes;
+  if (n_nodes > r.remaining() / min_node) {
+    throw std::runtime_error("malformed graph: truncated nodes");
+  }
+  const auto initial = initial_capacity(n_nodes);
+  p.nodes.reserve(initial);
+  value_shapes.reserve(initial);
+  value_dtypes.reserve(initial);
+  value_of.reserve(initial);
+  std::vector<mx::Shape> node_in_shapes;
+  std::vector<mx::Dtype> node_in_dtypes;
   for (uint32_t i = 0; i < n_nodes; ++i) {
     Node node;
     auto len = r.get<uint32_t>();
@@ -3150,8 +3224,14 @@ Program parse_program(
     }
     auto* bytes = r.get_bytes(len);
     auto n_in = r.get<uint16_t>();
-    std::vector<mx::Shape> node_in_shapes;
-    std::vector<mx::Dtype> node_in_dtypes;
+    node_in_shapes.clear();
+    node_in_dtypes.clear();
+    if (n_in > r.remaining() / sizeof(uint32_t)) {
+      throw std::runtime_error("malformed graph: truncated node inputs");
+    }
+    node.inputs.reserve(initial_capacity(n_in));
+    node_in_shapes.reserve(initial_capacity(n_in));
+    node_in_dtypes.reserve(initial_capacity(n_in));
     for (uint16_t j = 0; j < n_in; ++j) {
       auto v = r.get<uint32_t>();
       bool is_input = v & kValueIsInput;
@@ -3167,6 +3247,11 @@ Program parse_program(
     if (n_out == 0) {
       throw std::runtime_error("malformed graph: node without outputs");
     }
+    if (n_out > r.remaining() / kMinTypeBytes) {
+      throw std::runtime_error("malformed graph: truncated node outputs");
+    }
+    node.shapes.reserve(initial_capacity(n_out));
+    node.dtypes.reserve(initial_capacity(n_out));
     for (uint16_t j = 0; j < n_out; ++j) {
       auto spec = r.get_type();
       node.shapes.push_back(to_shape(spec));
@@ -3189,22 +3274,23 @@ Program parse_program(
       continue;
     }
     if (flags == kNodeCompiled) {
-      // Kept with the other primitives, under a key no saved one can have.
-      std::string key("\001compiled");
-      key.append(bytes, len);
-      auto it = primitives.find(key);
-      if (it == primitives.end()) {
-        it = primitives
-                 .emplace(std::move(key), make_compiled(c, ByteReader(bytes, len)))
-                 .first;
+      std::string_view key(bytes, len);
+      auto it = compiled_primitives.find(key);
+      if (it == compiled_primitives.end()) {
+        auto compiled = make_compiled(c, ByteReader(bytes, len));
+        it = compiled_primitives.emplace(std::string(key), std::move(compiled)).first;
       }
       node.primitive = it->second;
       check_compiled(*node.primitive, node_in_shapes, node_in_dtypes, node.shapes, node.dtypes);
     } else if (flags == 0) {
-      std::string saved(bytes, len);
+      std::string_view saved(bytes, len);
+      std::string cpu_saved;
+      if (cpu) {
+        cpu_saved = on_cpu(std::string(saved));
+      }
       node.primitive = find_primitive(
           c,
-          cpu ? on_cpu(saved) : saved,
+          cpu ? std::string_view(cpu_saved) : saved,
           node_in_shapes,
           node_in_dtypes,
           node.shapes,
@@ -3325,9 +3411,49 @@ bool use_compile = false;
 double slow_build = 0;
 constexpr uint64_t kCompileAtUse = 3;
 constexpr size_t kCompileMinBytes = 1 << 20;
-std::unordered_map<std::string, Cached> programs;
+// Only a lookup borrows the node bytes from the current job. Both parts
+// of every stored key own their bytes. Hash collisions still require an
+// exact match, including the input shapes and connection's kernel key.
+struct ProgramView {
+  std::string_view header, nodes;
+  size_t size() const { return header.size() + nodes.size(); }
+};
+struct ProgramKey {
+  std::string header, nodes;
+  operator ProgramView() const { return {header, nodes}; }
+};
+struct ProgramHash {
+  using is_transparent = void;
+  size_t operator()(ProgramView key) const {
+    std::hash<std::string_view> hash;
+    return hash(key.header) ^ (hash(key.nodes) * size_t{31});
+  }
+};
+struct ProgramEqual {
+  using is_transparent = void;
+  bool operator()(ProgramView a, ProgramView b) const {
+    return a.header == b.header && a.nodes == b.nodes;
+  }
+};
+std::unordered_map<ProgramKey, Cached, ProgramHash, ProgramEqual> programs;
 size_t programs_bytes = 0;
 constexpr size_t kMaxProgramsBytes = 256 << 20;
+struct ProgramStats {
+  size_t hits{0}, misses{0}, clears{0}, hit_bytes{0};
+} program_stats;
+
+auto find_program(ProgramView key) {
+  auto it = programs.find(key);
+  if (timing) {
+    if (it == programs.end()) {
+      ++program_stats.misses;
+    } else {
+      ++program_stats.hits;
+      program_stats.hit_bytes += key.size();
+    }
+  }
+  return it;
+}
 
 std::vector<mx::array> call(
     Conn& c,
@@ -3553,7 +3679,12 @@ GraphHead read_head(Conn& c, ByteReader& r, bool cpu = false) {
   GraphHead h;
   h.flags = r.get<uint8_t>();
   auto n_in = r.get<uint32_t>();
-  h.in_specs.reserve(n_in);
+  // Each wire spec includes a handle, dtype, element size and rank.
+  constexpr size_t min_spec = sizeof(uint64_t) + kMinTypeBytes;
+  if (n_in > r.remaining() / min_spec) {
+    throw std::runtime_error("malformed graph: truncated inputs");
+  }
+  h.in_specs.reserve(initial_capacity(n_in));
   bool has_kernels = h.flags & kGraphKernels;
   auto& key = h.key;
   key.assign(1, cpu ? '\2' : has_kernels ? '\1' : '\0');
@@ -3574,7 +3705,12 @@ GraphHead read_head(Conn& c, ByteReader& r, bool cpu = false) {
         spec.shape.size() * sizeof(int32_t));
   }
   auto n_keep = r.get<uint32_t>();
-  h.keep.reserve(n_keep);
+  if (n_keep > r.remaining() / (sizeof(uint32_t) + sizeof(uint64_t))) {
+    throw std::runtime_error("malformed graph: truncated outputs");
+  }
+  h.keep.reserve(initial_capacity(n_keep));
+  h.with_bytes.reserve(initial_capacity(n_keep));
+  h.out_handles.reserve(initial_capacity(n_keep));
   for (uint32_t i = 0; i < n_keep; ++i) {
     auto value = r.get<uint32_t>();
     h.keep.push_back(value & ~kKeepFlags);
@@ -3586,12 +3722,12 @@ GraphHead read_head(Conn& c, ByteReader& r, bool cpu = false) {
       reinterpret_cast<const char*>(h.keep.data()),
       h.keep.size() * sizeof(uint32_t));
   key.push_back('|');
-  key.append(r.position(), r.remaining());
   return h;
 }
 
 void do_graph(int conn, Conn& c, ByteReader& r) {
-  auto lap = std::make_unique<Lap>(timers.key);
+  std::optional<Lap> lap;
+  lap.emplace(timers.key);
   auto head = read_head(c, r);
   auto flags = head.flags;
   bool has_kernels = flags & kGraphKernels;
@@ -3599,7 +3735,7 @@ void do_graph(int conn, Conn& c, ByteReader& r) {
   auto& keep = head.keep;
   auto& out_handles = head.out_handles;
   auto& with_bytes = head.with_bytes;
-  auto& key = head.key;
+  ProgramView key{head.key, {r.position(), r.remaining()}};
   auto n_in = in_specs.size();
   auto n_keep = keep.size();
   c.graphs++;
@@ -3607,31 +3743,34 @@ void do_graph(int conn, Conn& c, ByteReader& r) {
     c.urgent++;
   }
 
-  lap = std::make_unique<Lap>(timers.inputs);
+  lap.emplace(timers.inputs);
   std::vector<mx::array> args;
   args.reserve(n_in);
   for (auto& spec : in_specs) {
     args.push_back(input(c, spec));
   }
 
-  lap = std::make_unique<Lap>(timers.key);
-  auto it = programs.find(key);
+  lap.emplace(timers.key);
+  auto it = find_program(key);
   if (it == programs.end()) {
-    lap = std::make_unique<Lap>(timers.parse);
+    lap.emplace(timers.parse);
     auto program = std::make_shared<Program>(
         parse_program(conn, c, r, in_specs, std::move(keep), has_kernels));
     if (programs_bytes + key.size() > kMaxProgramsBytes) {
+      ++program_stats.clears;
       programs.clear();
       programs_bytes = 0;
     }
     programs_bytes += key.size();
-    it = programs.emplace(std::move(key), Cached{std::move(program)}).first;
+    it = programs.emplace(
+        ProgramKey{std::move(head.key), std::string(key.nodes)},
+        Cached{std::move(program)}).first;
   }
   auto n_nodes = it->second.program->nodes.size();
   c.nodes += n_nodes;
   timers.graphs++;
   timers.nodes += n_nodes;
-  lap = std::make_unique<Lap>(timers.build);
+  lap.emplace(timers.build);
   auto build_start = Clock::now();
   // A program that reads values while its next step is already here (it had
   // an urgent graph answered early not long ago) must not wait for that
@@ -3653,7 +3792,7 @@ void do_graph(int conn, Conn& c, ByteReader& r) {
     while (Clock::now() < until) {
     }
   }
-  lap = std::make_unique<Lap>(timers.store);
+  lap.emplace(timers.store);
   if (verbose) {
     std::cerr << "  graph: " << n_nodes << " nodes, " << n_in << " inputs, "
               << n_keep << " outputs:";
@@ -3668,7 +3807,7 @@ void do_graph(int conn, Conn& c, ByteReader& r) {
   for (size_t i = 0; i < outs.size(); ++i) {
     c.arrays.insert_or_assign(out_handles[i], outs[i]);
   }
-  lap = std::make_unique<Lap>(timers.eval);
+  lap.emplace(timers.eval);
   if (flags & kGraphEval) {
     // Start the GPU without waiting for it.
     // With pauses: a few nodes at a time, then more while handing them over
@@ -3829,22 +3968,29 @@ bool run_urgent(Job& job) {
         return no("a large result");
       }
     }
-    auto it = programs.find(head.key);
+    ProgramView key{head.key, {r.position(), r.remaining()}};
+    auto it = find_program(key);
     if (it == programs.end()) {
       // What the cpu cannot answer is remembered as such.
       std::shared_ptr<Program> program;
       try {
         program = std::make_shared<Program>(parse_program(
             job.conn, c, r, head.in_specs, head.keep, false, /* cpu */ true));
-      } catch (const std::exception& e) {
+      } catch (const NotForCpu& e) {
         no(e.what());
+      } catch (const std::exception& e) {
+        // A transient failure must not permanently disable early replies.
+        return no(e.what());
       }
-      if (programs_bytes + head.key.size() > kMaxProgramsBytes) {
+      if (programs_bytes + key.size() > kMaxProgramsBytes) {
+        ++program_stats.clears;
         programs.clear();
         programs_bytes = 0;
       }
-      programs_bytes += head.key.size();
-      it = programs.emplace(head.key, Cached{std::move(program)}).first;
+      programs_bytes += key.size();
+      it = programs.emplace(
+          ProgramKey{std::move(head.key), std::string(key.nodes)},
+          Cached{std::move(program)}).first;
     }
     if (!it->second.program) {
       return no("not for the cpu");
@@ -3925,11 +4071,13 @@ bool run_urgent(Job& job) {
     write_all(c.channel->fd, w.str().data(), w.str().size());
   }
   if (verbose || timing) {
-    std::cerr << "  " << (timing ? "timing " : "") << "early " << job.seq
+    std::ostringstream line;
+    line << "  " << (timing ? "timing " : "") << "early " << job.seq
               << ": " << n_nodes << " nodes on the cpu, answered "
               << (ns_since(job.queued) + 500) / 1000
               << " us after it arrived, of which here "
-              << (ns_since(start) + 500) / 1000 << " us" << std::endl;
+              << (ns_since(start) + 500) / 1000 << " us";
+    timing_line(line);
   }
   return true;
 }
@@ -4024,10 +4172,17 @@ void run(Job& job) {
         mx::synchronize(s);
       }
       in_flight.clear();
+      if (timing) {
+        std::ostringstream line;
+        line << "  timing cache: hits " << program_stats.hits
+             << ", misses " << program_stats.misses << ", clears "
+             << program_stats.clears << ", hit bytes " << program_stats.hit_bytes;
+        timing_line(line);
+        program_stats = {};
+      }
       programs.clear();
       programs_bytes = 0;
-      primitives.clear();
-      compiled_infos.clear();
+      clear_primitives();
       mx::clear_cache();
     }
     return;
@@ -4047,8 +4202,11 @@ void run(Job& job) {
     timers.receive += (job.queued - job.arrived).count();
     timers.queued += (start - job.queued).count();
   }
+  // An urgent graph can run uploads recursively. Capture the gap on
+  // entry, before an inner job can advance last_end past this start.
   struct Timing {
-    std::chrono::steady_clock::time_point start;
+    Clock::time_point start;
+    Clock::duration idle;
     uint8_t type;
     bool told;
     ~Timing() {
@@ -4062,7 +4220,8 @@ void run(Job& job) {
         }
         auto other = t.other - t.key - t.inputs - t.parse - t.build - t.store -
             t.eval;
-        std::cerr << "  timing "
+        std::ostringstream line;
+        line << "  timing "
                   << (type == kSync ? "sync" : type == kRead ? "read" : "told")
                   << ": "
                   << t.messages << " messages, " << t.bytes << " B, "
@@ -4073,8 +4232,8 @@ void run(Job& job) {
                   << us(t.import) << "), build " << us(t.build) << ", store "
                   << us(t.store) << ", start gpu " << us(t.eval)
                   << ", other messages " << us(other) << ", this "
-                  << us(took) << ", idle before " << us((start - last_end).count())
-                  << " us" << std::endl;
+                  << us(took) << ", idle before " << us(idle.count()) << " us";
+        timing_line(line);
         timers = Timers{};
       } else if (timing) {
         timers.other += (end - start).count();
@@ -4086,12 +4245,13 @@ void run(Job& job) {
         };
         std::cerr << "  " << (type == kGraph ? "graph" : type == kSync ? "sync" : "read")
                   << " took " << us(end - start) << " us (idle before: "
-                  << us(start - last_end) << " us)" << std::endl;
+                  << us(idle) << " us)" << std::endl;
       }
       last_end = end;
     }
   } timing{
       start,
+      start - last_end,
       job.type,
       job.type == kGraph && job.size > 0 && (job.payload[0] & kGraphTell)};
   try {
@@ -4313,7 +4473,10 @@ bool serve_urgent() {
 }
 
 void on_signal(int) {
-  if (!unix_path.empty()) {
+  struct stat current {};
+  if (bound_unix && ::lstat(unix_path.c_str(), &current) == 0 &&
+      S_ISSOCK(current.st_mode) && current.st_dev == bound_socket.st_dev &&
+      current.st_ino == bound_socket.st_ino) {
     ::unlink(unix_path.c_str());
   }
   if (function_fd >= 0) {
@@ -4383,11 +4546,16 @@ int main(int argc, char** argv) {
       return 1;
     }
     std::strcpy(addr.sun_path, unix_path.c_str());
-    ::unlink(unix_path.c_str());
+    // Let bind reject an existing path, even a socket that looks stale.
     if (::bind(lfd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
       std::perror("bind");
       return 1;
     }
+    if (::lstat(unix_path.c_str(), &bound_socket) != 0 ||
+        !S_ISSOCK(bound_socket.st_mode)) {
+      return 1;
+    }
+    bound_unix = 1;
     ::chmod(unix_path.c_str(), 0600);
   } else {
     lfd = ::socket(AF_INET, SOCK_STREAM, 0);

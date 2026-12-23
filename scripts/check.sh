@@ -1,7 +1,7 @@
 #!/bin/sh
 # What can be checked without an Apple GPU, and what the CI workflow runs:
 #   1. every shell script parses (sh -n);
-#   2. every Python file compiles;
+#   2. every Python file compiles and the token queue passes its CPU tests;
 #   3. the comparators of the tests fail on results that are wrong, missing
 #      or not in their inventory (scripts/check-comparators.py);
 #   4. the links between the Markdown files hold (scripts/check-links.py);
@@ -27,6 +27,13 @@ echo "== Python files"
 for f in $(git ls-files -co --exclude-standard '*.py'); do
   python3 -c "import sys; compile(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1], 'exec')" "$f" || fail "$f"
 done
+
+echo "== token batching"
+PYTHONPATH="$PWD/pytorch" python3 pytorch/tests/test_batching.py || status=1
+
+echo "== MLX benchmark protocol"
+python3 mlx/bench/test_bench.py || status=1
+python3 mlx/bench/test_ssh_zstd.py || status=1
 
 echo "== comparators"
 python3 scripts/check-comparators.py || status=1
